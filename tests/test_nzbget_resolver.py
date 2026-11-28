@@ -3747,3 +3747,25 @@ def test_a_finished_download_is_not_played_after_going_back():
     smb.assert_not_called()
     ctx.on_failure.assert_called_once_with(None)
     ctx.on_success.assert_not_called()
+
+
+def test_going_back_during_the_reuse_probe_sends_nothing():
+    from resources.lib import nzbget_resolver
+
+    ctx = MagicMock()
+    ctx.season_pack_record = None
+    ctx.dialog = _Dialog()
+    ctx.dialog.detached = True
+    with patch.object(
+        nzbget_resolver, "_gone_completed_folder", return_value=None
+    ), patch.object(
+        nzbget_resolver, "_reuse_completed_job", return_value=None
+    ), patch.object(
+        nzbget_resolver, "_submit_poll_resolve"
+    ) as submit:
+        leave = nzbget_resolver._reuse_or_submit(
+            ctx, "http://i/x.nzb", "X", {"dest_dir": "/dl/X"}, (None, None)
+        )
+    assert leave is False
+    submit.assert_not_called()
+    ctx.on_failure.assert_called_once_with(None)

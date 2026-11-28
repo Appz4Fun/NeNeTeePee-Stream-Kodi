@@ -14,10 +14,12 @@ when the window cannot be opened, so a skin or Kodi build that refuses it
 never stops a download.
 
 Cancel is read from a Home window property the window's Cancel button sets
-(on a click and on Back). That is a plain read, so it is seen at once from
-any thread; a script callback would only arrive when the polling thread next
-waits. ``onAction`` and ``onClick`` set the same flag for the keys the
-property does not cover.
+(on a click and on Back; the button always has the focus). That is a plain
+read, so it is seen at once from any thread; a script callback would only
+arrive when the polling thread next waits. ``onAction`` covers only the keys
+the property does not: Escape (previous menu) and Stop. Back and a click also
+reach ``onAction`` / ``onClick``, late; taking those too would count one press
+twice and ask again after the menu was answered.
 
 A press does not stop the download by itself: ``iscanceled`` first asks what
 the press meant (``ask_cancel_choice``). Stop it and remove it from NZBGet,
@@ -29,7 +31,6 @@ asks; any other thread that polls it sees no cancel until the answer is in.
 
 import os
 import threading
-import time
 
 import xbmc
 import xbmcgui
@@ -44,8 +45,8 @@ CANCEL_PROPERTY = "nzbdav.download.cancel"
 _HOME_WINDOW = 10000
 _ACTION_PREVIOUS_MENU = 10
 _ACTION_STOP = 13
-_ACTION_NAV_BACK = 92
-_CANCEL_ACTIONS = frozenset((_ACTION_PREVIOUS_MENU, _ACTION_STOP, _ACTION_NAV_BACK))
+# Back (92) and a click on Cancel are seen through CANCEL_PROPERTY.
+_CANCEL_ACTIONS = frozenset((_ACTION_PREVIOUS_MENU, _ACTION_STOP))
 _LINE_BREAK = "[CR]"
 # The cancel menu's rows, in the order it lists them.
 CHOICE_STOP = 0
@@ -53,8 +54,6 @@ CHOICE_DETACH = 1
 CHOICE_RESUME = 2
 _STOPPED = "stop"
 _DETACHED = "detach"
-# How long a late Cancel/Back callback is taken as the answered press.
-_STALE_CALLBACK_SECONDS = 3.0
 
 
 def ask_cancel_choice():
@@ -149,10 +148,6 @@ class DownloadDialog(xbmcgui.WindowXMLDialog):
         self._canceled = False
         self._shown = False
         self._gate = _CancelGate()
-        # The press the menu answered came through the Home property; Kodi
-        # may still deliver the same press as a script callback.
-        self._via_property = False
-        self._stale_until = 0.0
 
     @property
     def detached(self):
@@ -185,28 +180,13 @@ class DownloadDialog(xbmcgui.WindowXMLDialog):
         return self._gate.check(self._pressed, self._forget_press, self._on_detach)
 
     def _pressed(self):
-        if self._canceled:
-            return True
-        if _home().getProperty(CANCEL_PROPERTY) == "1":
+        if not self._canceled and _home().getProperty(CANCEL_PROPERTY) == "1":
             self._canceled = True
-            self._via_property = True
         return self._canceled
 
     def _forget_press(self):
-        # Kodi queues the script callback for a press and delivers it when
-        # the polling thread next waits, which can be after the menu was
-        # answered: that late callback is the same press, not a new one.
-        if self._via_property:
-            self._stale_until = time.monotonic() + _STALE_CALLBACK_SECONDS
-        self._via_property = False
         self._canceled = False
         _home().clearProperty(CANCEL_PROPERTY)
-
-    def _callback_press(self):
-        if self._stale_until and time.monotonic() < self._stale_until:
-            self._stale_until = 0.0
-            return
-        self._canceled = True
 
     def _on_detach(self):
         self._set_message(_string(30794))
@@ -221,14 +201,14 @@ class DownloadDialog(xbmcgui.WindowXMLDialog):
             _home().clearProperty(CANCEL_PROPERTY)
 
     def onAction(self, action):  # pylint: disable=invalid-name
-        """Back, Escape and Stop cancel; nothing else closes the window."""
-        if action.getId() in _CANCEL_ACTIONS:
-            self._callback_press()
+        """Escape and Stop ask to cancel; nothing else closes the window.
 
-    def onClick(self, control_id):  # pylint: disable=invalid-name
-        """A click on Cancel."""
-        if control_id == CANCEL_BUTTON_ID:
-            self._callback_press()
+        Back is not taken here: the Cancel button's ``<onback>`` already set
+        the property for it, and this callback can arrive after the menu
+        for that press was answered.
+        """
+        if action.getId() in _CANCEL_ACTIONS:
+            self._canceled = True
 
 
 def _addon_path():

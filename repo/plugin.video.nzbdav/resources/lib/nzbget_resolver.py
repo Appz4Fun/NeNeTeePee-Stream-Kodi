@@ -929,6 +929,11 @@ def _reuse_or_submit(ctx, nzb_url, title, completed_job, meta):
     if reuse_url:
         ctx.on_success(reuse_url)
         return False
+    if _dialog_detached(ctx.dialog):
+        # The user went back while the finished files were looked for: that
+        # is no reason to send the release to NZBGet again.
+        ctx.on_failure(None)
+        return False
     if reuse_url is SMB_UNREADABLE:
         # The completed files are visible but never became readable (the
         # stale-SMB-session case). Re-submitting the SUCCESS row would only

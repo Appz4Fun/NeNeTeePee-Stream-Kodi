@@ -370,8 +370,9 @@ def test_the_cancel_button_and_back_are_seen_through_the_home_property():
     assert dialog.iscanceled() is True
 
 
-def test_back_escape_and_stop_cancel_and_other_keys_do_not():
-    for action_id, canceled in ((92, True), (10, True), (13, True), (7, False)):
+def test_escape_and_stop_cancel_and_other_keys_do_not():
+    # Back (92) is seen through the property its <onback> sets, not here.
+    for action_id, canceled in ((10, True), (13, True), (92, False), (7, False)):
         home = _home()
         dialog = _open(home)
         dialog.onAction(_Action(action_id))
@@ -379,13 +380,13 @@ def test_back_escape_and_stop_cancel_and_other_keys_do_not():
             assert dialog.iscanceled() is canceled, action_id
 
 
-def test_a_click_cancels_only_on_the_cancel_button():
+def test_a_click_is_seen_through_the_property_alone():
     home = _home()
     dialog = _open(home)
+    assert not hasattr(nzbget_dialog.DownloadDialog, "onClick")
     with patch.object(nzbget_dialog.xbmcgui, "Window", return_value=home):
-        dialog.onClick(3)
         assert dialog.iscanceled() is False
-        dialog.onClick(nzbget_dialog.CANCEL_BUTTON_ID)
+        home.setProperty(nzbget_dialog.CANCEL_PROPERTY, "1")  # <onclick>
         assert dialog.iscanceled() is True
 
 
@@ -527,7 +528,7 @@ def test_cancel_menu_resume_forgets_the_press():
     home = _home()
     dialog = _open(home)
     with patch.object(nzbget_dialog.xbmcgui, "Window", return_value=home):
-        dialog.onClick(nzbget_dialog.CANCEL_BUTTON_ID)
+        home.setProperty(nzbget_dialog.CANCEL_PROPERTY, "1")
         with _choose(nzbget_dialog.CHOICE_RESUME):
             assert dialog.iscanceled() is False
         assert home.getProperty(nzbget_dialog.CANCEL_PROPERTY) == ""
@@ -537,7 +538,7 @@ def test_cancel_menu_resume_forgets_the_press():
             assert dialog.iscanceled() is False
         ask.assert_not_called()
         # A new press asks again.
-        dialog.onAction(_Action(92))
+        dialog.onAction(_Action(13))
         with _choose(nzbget_dialog.CHOICE_STOP):
             assert dialog.iscanceled() is True
 
@@ -615,7 +616,7 @@ def test_kodis_dialog_resume_reopens_and_detach_keeps_it():
         assert dialog.detached is True
 
 
-def test_a_late_callback_for_the_answered_press_does_not_ask_again():
+def test_a_late_back_callback_for_the_answered_press_does_not_ask_again():
     home = _home()
     dialog = _open(home)
     with patch.object(nzbget_dialog.xbmcgui, "Window", return_value=home):
@@ -628,16 +629,16 @@ def test_a_late_callback_for_the_answered_press_does_not_ask_again():
             assert dialog.iscanceled() is False
         ask.assert_not_called()
         # The next press is a new one.
-        dialog.onAction(_Action(92))
+        home.setProperty(nzbget_dialog.CANCEL_PROPERTY, "1")
         with _choose(nzbget_dialog.CHOICE_STOP):
             assert dialog.iscanceled() is True
 
 
-def test_a_press_seen_first_as_a_callback_leaves_the_next_press_alone():
+def test_stop_asks_again_after_keep_watching():
     home = _home()
     dialog = _open(home)
     with patch.object(nzbget_dialog.xbmcgui, "Window", return_value=home):
-        dialog.onAction(_Action(13))  # Stop: no property for it
+        dialog.onAction(_Action(13))
         with _choose(nzbget_dialog.CHOICE_RESUME):
             assert dialog.iscanceled() is False
         dialog.onAction(_Action(13))
