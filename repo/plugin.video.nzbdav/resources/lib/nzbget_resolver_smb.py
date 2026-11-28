@@ -336,7 +336,7 @@ def _drive_resolve_dialog(dialog, now, deadline, budget):
     """
     if dialog is None:
         return False
-    if dialog.iscanceled():
+    if dialog.iscanceled() or _core._dialog_detached(dialog):
         return True
     elapsed = budget - max(0.0, deadline - now)
     percent = int(min(100.0, elapsed * 100.0 / budget)) if budget else 100

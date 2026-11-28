@@ -2,7 +2,12 @@
 # Copyright (C) 2026 nzbdav contributors
 """Parity in the NZBGet progress text, and the add-on's own download dialog."""
 
+# open_dialog may return either dialog class; these tests check which one it
+# returned before using the window-only calls.
+# pylint: disable=no-member
+
 import os
+import threading
 from unittest.mock import MagicMock, patch
 
 from resources.lib import nzbget_api, nzbget_dialog, nzbget_progress, nzbget_resolver
@@ -315,7 +320,9 @@ def _home():
 
 def _open(home):
     with patch.object(nzbget_dialog.xbmcgui, "Window", return_value=home):
-        return nzbget_dialog.open_dialog("Add-on", "Finding copies...")
+        dialog = nzbget_dialog.open_dialog("Add-on", "Finding copies...")
+    assert isinstance(dialog, nzbget_dialog.DownloadDialog)
+    return dialog
 
 
 def test_the_first_line_is_the_headline_and_the_rest_the_body():
@@ -406,7 +413,8 @@ def test_kodis_dialog_is_used_when_the_window_cannot_open():
     ) as log:
         dialog = nzbget_dialog.open_dialog("Add-on", "Finding copies...")
 
-    assert dialog is progress.return_value
+    assert isinstance(dialog, nzbget_dialog.KodiProgressDialog)
+    assert dialog._dialog is progress.return_value
     progress.return_value.create.assert_called_once_with("Add-on", "Finding copies...")
     assert "no skin file" in log.call_args.args[0]
     # Kodi's dialog has no room for the extra lines.
@@ -479,8 +487,6 @@ def test_the_own_dialog_names_every_indexer_and_kodis_stops_at_its_width():
         for name in names
     )
 
-    import threading
-
     own = MagicMock()
     own.max_lines = 8
     progress = _FleetProgress(own, threading.Event())
@@ -496,3 +502,144 @@ def test_the_own_dialog_names_every_indexer_and_kodis_stops_at_its_width():
     progress.report = report
     progress.update("send", 8, 8)
     assert "Indexer Number 08" not in kodi_dialog.update.call_args.args[1]
+
+
+# --- the cancel menu ----------------------------------------------------------
+
+
+def _choose(choice):
+    return patch.object(nzbget_dialog, "ask_cancel_choice", return_value=choice)
+
+
+def test_cancel_menu_stop_cancels_and_stays_canceled():
+    home = _home()
+    dialog = _open(home)
+    with patch.object(nzbget_dialog.xbmcgui, "Window", return_value=home):
+        home.setProperty(nzbget_dialog.CANCEL_PROPERTY, "1")
+        with _choose(nzbget_dialog.CHOICE_STOP) as ask:
+            assert dialog.iscanceled() is True
+            assert dialog.iscanceled() is True
+        assert ask.call_count == 1
+    assert dialog.detached is False
+
+
+def test_cancel_menu_resume_forgets_the_press():
+    home = _home()
+    dialog = _open(home)
+    with patch.object(nzbget_dialog.xbmcgui, "Window", return_value=home):
+        dialog.onClick(nzbget_dialog.CANCEL_BUTTON_ID)
+        with _choose(nzbget_dialog.CHOICE_RESUME):
+            assert dialog.iscanceled() is False
+        assert home.getProperty(nzbget_dialog.CANCEL_PROPERTY) == ""
+        assert dialog.detached is False
+        # Nothing pressed since: no second question.
+        with _choose(nzbget_dialog.CHOICE_STOP) as ask:
+            assert dialog.iscanceled() is False
+        ask.assert_not_called()
+        # A new press asks again.
+        dialog.onAction(_Action(92))
+        with _choose(nzbget_dialog.CHOICE_STOP):
+            assert dialog.iscanceled() is True
+
+
+def test_cancel_menu_detach_goes_back_without_canceling():
+    home = _home()
+    dialog = _open(home)
+    with patch.object(nzbget_dialog.xbmcgui, "Window", return_value=home):
+        home.setProperty(nzbget_dialog.CANCEL_PROPERTY, "1")
+        with _choose(nzbget_dialog.CHOICE_DETACH):
+            assert dialog.iscanceled() is False
+        assert dialog.detached is True
+        assert home.getProperty(nzbget_dialog.CANCEL_PROPERTY) == ""
+        assert dialog.getProperty("headline") == nzbget_dialog._string(30794)
+        # Another press after going back never asks or cancels.
+        home.setProperty(nzbget_dialog.CANCEL_PROPERTY, "1")
+        with _choose(nzbget_dialog.CHOICE_STOP) as ask:
+            assert dialog.iscanceled() is False
+        ask.assert_not_called()
+
+
+def test_only_the_dialogs_own_thread_asks():
+    home = _home()
+    dialog = _open(home)
+    seen = []
+    with patch.object(nzbget_dialog.xbmcgui, "Window", return_value=home):
+        home.setProperty(nzbget_dialog.CANCEL_PROPERTY, "1")
+        with _choose(nzbget_dialog.CHOICE_STOP) as ask:
+            worker = threading.Thread(target=lambda: seen.append(dialog.iscanceled()))
+            worker.start()
+            worker.join()
+            ask.assert_not_called()
+            assert seen == [False]
+            assert dialog.iscanceled() is True
+
+
+def test_ask_cancel_choice_maps_kodis_answers():
+    for answer, choice in (
+        (0, nzbget_dialog.CHOICE_STOP),
+        (1, nzbget_dialog.CHOICE_DETACH),
+        (2, nzbget_dialog.CHOICE_RESUME),
+        (-1, nzbget_dialog.CHOICE_RESUME),
+        (7, nzbget_dialog.CHOICE_STOP),
+    ):
+        with patch.object(nzbget_dialog.xbmcgui, "Dialog") as dialog_cls:
+            dialog_cls.return_value.select.return_value = answer
+            assert nzbget_dialog.ask_cancel_choice() == choice, answer
+            labels = dialog_cls.return_value.select.call_args.args[1]
+            assert len(labels) == 3
+    with patch.object(nzbget_dialog.xbmcgui, "Dialog", side_effect=RuntimeError("x")):
+        with patch.object(nzbget_dialog.xbmc, "log"):
+            assert nzbget_dialog.ask_cancel_choice() == nzbget_dialog.CHOICE_STOP
+
+
+def test_kodis_dialog_resume_reopens_and_detach_keeps_it():
+    with patch.object(nzbget_dialog.xbmcgui, "DialogProgress") as progress:
+        first, second = MagicMock(), MagicMock()
+        progress.side_effect = [first, second]
+        first.iscanceled.return_value = True
+        second.iscanceled.return_value = False
+        dialog = nzbget_dialog.KodiProgressDialog()
+        dialog.create("Add-on", "Finding copies...")
+        dialog.update(40, "Copy 1 - downloading 40%")
+        with _choose(nzbget_dialog.CHOICE_RESUME):
+            assert dialog.iscanceled() is False
+        first.close.assert_called_once()
+        second.create.assert_called_once_with("Add-on", "Copy 1 - downloading 40%")
+        second.update.assert_called_with(40, "Copy 1 - downloading 40%")
+        second.iscanceled.return_value = True
+        third = MagicMock()
+        progress.side_effect = [third]
+        third.iscanceled.return_value = False
+        with _choose(nzbget_dialog.CHOICE_DETACH):
+            assert dialog.iscanceled() is False
+        assert dialog.detached is True
+
+
+def test_a_late_callback_for_the_answered_press_does_not_ask_again():
+    home = _home()
+    dialog = _open(home)
+    with patch.object(nzbget_dialog.xbmcgui, "Window", return_value=home):
+        # The window's <onback> set the property; Kodi delivers onAction later.
+        home.setProperty(nzbget_dialog.CANCEL_PROPERTY, "1")
+        with _choose(nzbget_dialog.CHOICE_RESUME):
+            assert dialog.iscanceled() is False
+        dialog.onAction(_Action(92))  # the same press, delivered late
+        with _choose(nzbget_dialog.CHOICE_STOP) as ask:
+            assert dialog.iscanceled() is False
+        ask.assert_not_called()
+        # The next press is a new one.
+        dialog.onAction(_Action(92))
+        with _choose(nzbget_dialog.CHOICE_STOP):
+            assert dialog.iscanceled() is True
+
+
+def test_a_press_seen_first_as_a_callback_leaves_the_next_press_alone():
+    home = _home()
+    dialog = _open(home)
+    with patch.object(nzbget_dialog.xbmcgui, "Window", return_value=home):
+        dialog.onAction(_Action(13))  # Stop: no property for it
+        with _choose(nzbget_dialog.CHOICE_RESUME):
+            assert dialog.iscanceled() is False
+        dialog.onAction(_Action(13))
+        with _choose(nzbget_dialog.CHOICE_STOP):
+            assert dialog.iscanceled() is True
