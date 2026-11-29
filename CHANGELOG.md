@@ -74,6 +74,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   used to do), go back but keep it downloading in NZBGet, or keep watching
   the download
   ([Cancel and Back](https://appz4fun.github.io/NeNeTeePee-Stream-Kodi/features/nzbget-backend/#cancel-and-back)).
+- **A REPACK or PROPER ranks above the release it replaces**, even when the
+  first post has more NZB copies. Before, the struck-through first post
+  could lead the picker because it had been listed by more indexers
+  ([Sorting](https://appz4fun.github.io/NeNeTeePee-Stream-Kodi/settings/sorting/)).
 - **Read a release's NFO and MediaInfo from the picker.** Left or Right on a
   release opens a viewer over the list
   ([NFO and MediaInfo viewer](https://appz4fun.github.io/NeNeTeePee-Stream-Kodi/features/nfo-viewer/)):
