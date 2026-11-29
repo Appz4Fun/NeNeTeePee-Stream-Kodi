@@ -245,7 +245,8 @@ shared duplicate keys and descending scores. Only this legacy path can use the
 existing one-shot FORCE rescue. Authentication, timeout, or other errors do not
 trigger individual appends because a bulk submission may already have succeeded.
 
-If you cancel the play, NeNeTeePee-Stream-Kodi stops what's downloading: it
+If you cancel the play and choose to stop the download (see
+[Cancel and Back](#cancel-and-back)), NeNeTeePee-Stream-Kodi stops what's downloading: it
 removes your pick and any backup NZBGet promoted or queued. The backups NZBGet
 parked in its history (status `dupe`) stay there: they don't download, and if
 you play the same release again within a day they're reused instead of
@@ -433,9 +434,27 @@ One of those is still used if its upload's first listing fails: the add-on
 then asks the next indexer that lists the same upload.
 
 The download dialog is the add-on's own window. It has no progress bar, since
-the first line carries the percent, and room for eight lines. Cancel, Back
-and Escape stop the play. If the window cannot be opened, Kodi's own progress
-dialog is used and shows the first four lines.
+the first line carries the percent, and room for eight lines. If the window
+cannot be opened, Kodi's own progress dialog is used and shows the first four
+lines.
+
+#### Cancel and Back
+
+Cancel, Back, Escape and Stop don't stop the download straight away. They open
+a menu that asks what you meant:
+
+![The cancel menu over the download dialog](../images/download-cancel-menu.png)
+
+| Choice | What happens |
+| --- | --- |
+| **Yes, stop it and remove it and its files from NZBGet** | The play stops and its downloads are removed from NZBGet, as described under [Smart Duplicates failover](#smart-duplicates-failover). |
+| **Yes, go back but keep it downloading in NZBGet** | You go back to where you were. Nothing is removed: the download keeps running in NZBGet, and a toast says "Left downloading in NZBGet". Play the release again once it has finished and it plays from the completed folder. |
+| **No, keep watching the download** | The menu closes and the download dialog carries on. Back on the menu itself does the same. |
+
+If you go back while the copies are still being sent, the add-on finishes
+sending them first, then leaves without removing anything.
+
+![Back, keep watching, then Back again and leave it downloading](../images/download-cancel-menu.gif)
 
 Once NZBGet has the copies, the dialog shows these lines:
 

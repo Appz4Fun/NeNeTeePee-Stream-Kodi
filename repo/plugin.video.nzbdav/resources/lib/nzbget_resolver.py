@@ -165,6 +165,9 @@ def poll_nzbget_job(
                 "nzbid": state["current"],
                 "paused_nzbids": state["paused_nzbids"],
             }
+        if _dialog_detached(dialog):
+            # "Go back but keep it downloading": nothing is deleted.
+            return {"outcome": "detached", "nzbid": state["current"]}
         terminal = _poll_tick(state, dialog, settings_getter, dupe_key, fleet)
         if terminal is not None:
             return terminal
@@ -669,6 +672,17 @@ def _handle_poll_failure(
     if outcome in ("timeout", "aborted"):
         on_failure(_string(30101))
         return True, True
+    if outcome == "detached":
+        # The user went back and left the download running: no deletes, and
+        # no cancel event (a backup append still in flight must not be
+        # deleted as a late cancel).
+        xbmc.log(
+            "NeNeTeePee-Stream-Kodi: left the NZBGet download running "
+            "(nzbid {}) on the user's word.".format(nzbid),
+            xbmc.LOGINFO,
+        )
+        on_failure(_string(30793))
+        return True, True
     if outcome == "canceled":
         if cancel_event is not None:
             cancel_event.set()  # stop the backup worker first
@@ -819,6 +833,11 @@ def _dialog_canceled(dialog):
         return False
 
 
+def _dialog_detached(dialog):
+    """True once the cancel menu's "go back, keep it downloading" was chosen."""
+    return getattr(dialog, "detached", False) is True
+
+
 def _confirm_redownload(folder):
     """Ask whether to download a release whose finished files were deleted.
 
@@ -909,6 +928,11 @@ def _reuse_or_submit(ctx, nzb_url, title, completed_job, meta):
     reuse_url = None if gone_folder else _reuse_completed_job(completed_job, ctx)
     if reuse_url:
         ctx.on_success(reuse_url)
+        return False
+    if _dialog_detached(ctx.dialog):
+        # The user went back while the finished files were looked for: that
+        # is no reason to send the release to NZBGet again.
+        ctx.on_failure(None)
         return False
     if reuse_url is SMB_UNREADABLE:
         # The completed files are visible but never became readable (the
@@ -1060,6 +1084,12 @@ def _submit_poll_resolve(ctx, nzb_url, title, download_pubdate, download_size):
             return False
     else:
         nzbid, error = _submit_pick(ctx, nzb_url, title, dupe_key)
+    if not nzbid and _dialog_detached(ctx.dialog):
+        # The user went back before anything was queued (for example while
+        # the fleet looked for a completed copy's files): nothing to play,
+        # nothing to diagnose.
+        ctx.on_failure(None)
+        return False
     completed_url = getattr(ctx, "bulk_completed_url", None)
     if completed_url:
         ctx.on_success(completed_url)
@@ -1225,6 +1255,10 @@ def _play_completed_download(
     """
     record_download(title, download_pubdate, download_size)
     _record_fleet_pubdates(getattr(ctx, "dupe", None), title, job_id)
+    if _dialog_detached(ctx.dialog):
+        # Finished while the user was choosing to go back: leave it there.
+        ctx.on_failure(None)
+        return
     video_url = _resolve_completed_smb(
         dest_dir,
         ctx,
@@ -1241,7 +1275,9 @@ def _play_completed_download(
         ctx.on_failure(None)
         return
     if not video_url:
-        ctx.on_failure(_string(30223))
+        # Going back from the cancel menu while the file settled is not a
+        # missing video.
+        ctx.on_failure(None if _dialog_detached(ctx.dialog) else _string(30223))
         return
     ctx.on_success(video_url)
 

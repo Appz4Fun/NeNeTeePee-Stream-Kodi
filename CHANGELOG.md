@@ -69,6 +69,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Cancel or Back during an NZBGet download asks first.** A menu offers
+  three choices: stop it and remove it and its files from NZBGet (what a press
+  used to do), go back but keep it downloading in NZBGet, or keep watching
+  the download
+  ([Cancel and Back](https://appz4fun.github.io/NeNeTeePee-Stream-Kodi/features/nzbget-backend/#cancel-and-back)).
 - **Read a release's NFO and MediaInfo from the picker.** Left or Right on a
   release opens a viewer over the list
   ([NFO and MediaInfo viewer](https://appz4fun.github.io/NeNeTeePee-Stream-Kodi/features/nfo-viewer/)):

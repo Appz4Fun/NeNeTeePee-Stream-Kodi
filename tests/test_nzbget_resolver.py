@@ -69,6 +69,7 @@ def _no_real_nzb_prefetch():
 class _Dialog:
     def __init__(self):
         self.canceled = False
+        self.detached = False
         self.lines = []
 
     def iscanceled(self):
@@ -3669,3 +3670,123 @@ def test_queue_era_successes_are_never_stale():
         "queue_era_nzbids": [9],
     }
     assert _stale_successes("k", _settings({}), fleet) == (7,)
+
+
+# --- the cancel menu's "go back, keep it downloading" ------------------------
+
+
+def test_poll_returns_detached_when_the_user_went_back():
+    def getter(k, d=""):
+        return {"nzbget_url": "http://box"}.get(k, d)
+
+    dialog = _Dialog()
+    dialog.detached = True
+    with patch(
+        "resources.lib.nzbget_resolver.nzbget_api.group_status",
+        return_value={"present": True, "status": "DOWNLOADING", "percent": 10},
+    ) as group:
+        result = poll_nzbget_job(
+            42, dialog, _Monitor(), timeout=60, settings_getter=getter
+        )
+    assert result == {"outcome": "detached", "nzbid": 42}
+    group.assert_not_called()
+
+
+def test_handle_poll_failure_detached_deletes_nothing():
+    import threading
+
+    ev = threading.Event()
+    messages = []
+    with patch("resources.lib.nzbget_resolver.nzbget_api.cancel_jobs") as cancel, patch(
+        "resources.lib.nzbget_resolver.nzbget_api.cancel_queued_jobs"
+    ) as cancel_queued:
+        handled, leave = _handle_poll_failure(
+            "detached", 5, _settings({}), messages.append, cancel_event=ev
+        )
+    assert (handled, leave) == (True, True)
+    assert not ev.is_set()
+    _time_module.sleep(0.05)
+    cancel.assert_not_called()
+    cancel_queued.assert_not_called()
+    assert messages == ["Left downloading in NZBGet"]
+
+
+def test_resolve_detached_resolves_false_and_keeps_the_job():
+    plugin = sys.modules["xbmcplugin"]
+    plugin.setResolvedUrl = MagicMock()
+    with patch(
+        "resources.lib.nzbget_resolver.nzbget_api.append_nzb",
+        return_value=(42, None),
+    ), patch(
+        "resources.lib.nzbget_resolver.poll_nzbget_job",
+        return_value={"outcome": "detached", "nzbid": 42},
+    ), patch(
+        "resources.lib.nzbget_resolver.nzbget_api.cancel_jobs"
+    ) as cancel:
+        resolve_and_play_nzbget(
+            7,
+            {"nzburl": "http://i/x.nzb", "title": "X"},
+            settings_getter=_full_settings(),
+        )
+    _time_module.sleep(0.05)
+    cancel.assert_not_called()
+    assert plugin.setResolvedUrl.call_args[0][1] is False
+
+
+def test_a_finished_download_is_not_played_after_going_back():
+    from resources.lib import nzbget_resolver
+
+    ctx = MagicMock()
+    ctx.dialog = _Dialog()
+    ctx.dialog.detached = True
+    ctx.dupe = None
+    with patch.object(nzbget_resolver, "record_download"), patch.object(
+        nzbget_resolver, "_resolve_completed_smb"
+    ) as smb:
+        nzbget_resolver._play_completed_download(ctx, "/dl/X", "X", None, None)
+    smb.assert_not_called()
+    ctx.on_failure.assert_called_once_with(None)
+    ctx.on_success.assert_not_called()
+
+
+def test_going_back_during_the_reuse_probe_sends_nothing():
+    from resources.lib import nzbget_resolver
+
+    ctx = MagicMock()
+    ctx.season_pack_record = None
+    ctx.dialog = _Dialog()
+    ctx.dialog.detached = True
+    with patch.object(
+        nzbget_resolver, "_gone_completed_folder", return_value=None
+    ), patch.object(
+        nzbget_resolver, "_reuse_completed_job", return_value=None
+    ), patch.object(
+        nzbget_resolver, "_submit_poll_resolve"
+    ) as submit:
+        leave = nzbget_resolver._reuse_or_submit(
+            ctx, "http://i/x.nzb", "X", {"dest_dir": "/dl/X"}, (None, None)
+        )
+    assert leave is False
+    submit.assert_not_called()
+    ctx.on_failure.assert_called_once_with(None)
+
+
+def test_going_back_during_the_fleets_completed_copy_check_ends_quietly():
+    from resources.lib import nzbget_resolver
+
+    ctx = MagicMock()
+    ctx.dupe = {"key": "k"}
+    ctx.dialog = _Dialog()
+    ctx.dialog.detached = True
+    ctx.cancel_event.is_set.return_value = False
+    ctx.bulk_completed_url = None
+    with patch(
+        "resources.lib.nzbget_fleet_run.submit_fleet",
+        return_value=(None, "No readable video in the completed download"),
+    ), patch.object(nzbget_resolver, "poll_nzbget_job") as poll:
+        leave = nzbget_resolver._submit_poll_resolve(
+            ctx, "http://i/x.nzb", "X", None, None
+        )
+    assert leave is False
+    poll.assert_not_called()
+    ctx.on_failure.assert_called_once_with(None)

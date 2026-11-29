@@ -2912,3 +2912,27 @@ msgstr ""
 msgctxt "#30788"
 msgid "{} posts that are not this release"
 msgstr ""
+
+msgctxt "#30789"
+msgid "Stop this download?"
+msgstr ""
+
+msgctxt "#30790"
+msgid "Yes, stop it and remove it and its files from NZBGet"
+msgstr ""
+
+msgctxt "#30791"
+msgid "Yes, go back but keep it downloading in NZBGet"
+msgstr ""
+
+msgctxt "#30792"
+msgid "No, keep watching the download"
+msgstr ""
+
+msgctxt "#30793"
+msgid "Left downloading in NZBGet"
+msgstr ""
+
+msgctxt "#30794"
+msgid "Going back. The download keeps running in NZBGet."
+msgstr ""
