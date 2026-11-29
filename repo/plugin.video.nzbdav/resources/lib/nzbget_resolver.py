@@ -1084,6 +1084,12 @@ def _submit_poll_resolve(ctx, nzb_url, title, download_pubdate, download_size):
             return False
     else:
         nzbid, error = _submit_pick(ctx, nzb_url, title, dupe_key)
+    if not nzbid and _dialog_detached(ctx.dialog):
+        # The user went back before anything was queued (for example while
+        # the fleet looked for a completed copy's files): nothing to play,
+        # nothing to diagnose.
+        ctx.on_failure(None)
+        return False
     completed_url = getattr(ctx, "bulk_completed_url", None)
     if completed_url:
         ctx.on_success(completed_url)

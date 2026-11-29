@@ -3769,3 +3769,24 @@ def test_going_back_during_the_reuse_probe_sends_nothing():
     assert leave is False
     submit.assert_not_called()
     ctx.on_failure.assert_called_once_with(None)
+
+
+def test_going_back_during_the_fleets_completed_copy_check_ends_quietly():
+    from resources.lib import nzbget_resolver
+
+    ctx = MagicMock()
+    ctx.dupe = {"key": "k"}
+    ctx.dialog = _Dialog()
+    ctx.dialog.detached = True
+    ctx.cancel_event.is_set.return_value = False
+    ctx.bulk_completed_url = None
+    with patch(
+        "resources.lib.nzbget_fleet_run.submit_fleet",
+        return_value=(None, "No readable video in the completed download"),
+    ), patch.object(nzbget_resolver, "poll_nzbget_job") as poll:
+        leave = nzbget_resolver._submit_poll_resolve(
+            ctx, "http://i/x.nzb", "X", None, None
+        )
+    assert leave is False
+    poll.assert_not_called()
+    ctx.on_failure.assert_called_once_with(None)
