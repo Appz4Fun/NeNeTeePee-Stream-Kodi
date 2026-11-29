@@ -1666,7 +1666,61 @@ def _sort_results(results, settings):
     )
     index = release_index.build(results)
     key = _with_copies(relevance_key, _nzb_copy_counts(results, index))
-    return _demote_size_outliers(sorted(results, key=key), index)
+    return _lift_replacements(_demote_size_outliers(sorted(results, key=key), index))
+
+
+def _lift_replacements(ordered):
+    """Rank a REPACK or PROPER just above the release it replaces.
+
+    The replaced release and its replacement are the same release in every
+    attribute but the tag (``release_supersede``), so the relevance key
+    ties them up to the copy count, and the first post, which has been
+    listed longer and by more indexers, led with more copies. The picker
+    then showed the struck-through release first. A replacement that ranks
+    below a release it replaces moves, with all its copies, to just above
+    the first row of that release, whatever its copy count; nothing else
+    changes order.
+    """
+    from resources.lib.release_supersede import replacements
+
+    try:
+        replaced = replacements(ordered)
+    except Exception as error:  # pylint: disable=broad-except
+        xbmc.log(
+            "NeNeTeePee-Stream-Kodi: REPACK ranking skipped: {}".format(error),
+            xbmc.LOGDEBUG,
+        )
+        return ordered
+    if not replaced:
+        return ordered
+    index = release_index.build(ordered)
+    position = {id(row): at for at, row in enumerate(ordered)}
+    target = {}
+    for at, row in enumerate(ordered):
+        hit = replaced.get(id(row))
+        if hit is None:
+            continue
+        lead = index.group_of(hit[1])
+        if not lead:
+            continue
+        key = id(lead[0])
+        first = min(position[id(member)] for member in lead if id(member) in position)
+        if at < first and at < target.get(key, (first,))[0]:
+            target[key] = (at, lead)
+    if not target:
+        return ordered
+    lifted = {}
+    for at, lead in target.values():
+        for member in lead:
+            lifted[id(member)] = at
+    return sorted(
+        ordered,
+        key=lambda row: (
+            (lifted[id(row)], 0, position[id(row)])
+            if id(row) in lifted
+            else (position[id(row)], 1, 0)
+        ),
+    )
 
 
 # Where the single-copy element goes in the relevance key: after resolution,

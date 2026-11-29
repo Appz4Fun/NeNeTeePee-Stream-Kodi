@@ -141,8 +141,8 @@ def _candidates(rows):
 
 
 def _replaced_in(plain, revised):
-    """``{id(row): tag}`` for the rows of ``plain`` a row of ``revised``
-    replaces. ``revised`` is ``(row, tag)`` pairs of one bucket.
+    """``{id(row): (tag, replacement)}`` for the rows of ``plain`` a row of
+    ``revised`` replaces. ``revised`` is ``(row, tag)`` pairs of one bucket.
 
     When a REPACK and a PROPER both replace a row, the REPACK is named, as
     on a single name that carries both tags.
@@ -151,15 +151,15 @@ def _replaced_in(plain, revised):
 
     # One copy of each: its release profile is worked out once, not per pair.
     fixed = sorted(
-        ((_untagged(row), tag) for row, tag in revised),
-        key=lambda pair: pair[1] != REPACK_LABEL,
+        ((_untagged(row), tag, row) for row, tag in revised),
+        key=lambda triple: triple[1] != REPACK_LABEL,
     )
     out = {}
     for row in plain:
         untagged = _untagged(row)
-        for candidate, tag in fixed:
+        for candidate, tag, original in fixed:
             if same_release(untagged, candidate):
-                out[id(row)] = tag
+                out[id(row)] = (tag, original)
                 break
     return out
 
@@ -172,6 +172,16 @@ def superseded_rows(rows):
     synthetic row (the local season pack) takes no part. A list with no
     REPACK or PROPER in it, which is most of them, costs one look at each
     row's parsed tag.
+    """
+    return {key: tag for key, (tag, _row) in replacements(rows).items()}
+
+
+def replacements(rows):
+    """``{id(row): (tag, replacement)}`` for each row of ``rows`` replaced by
+    another row of ``rows``: the replacement's tag and that row itself.
+
+    The same answer as ``superseded_rows``, with the replacing row named so
+    the ranking can put it first (``filter._lift_replacements``).
     """
     candidates = _candidates(rows)
     if not any(tag for _row, tag in candidates):
