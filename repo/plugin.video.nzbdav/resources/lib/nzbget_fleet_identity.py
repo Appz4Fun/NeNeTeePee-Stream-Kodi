@@ -16,9 +16,11 @@ def member_filename(row, number):
 
     The copy label names the indexer that supplied the NZB, so the server can
     show where each copy came from: ``Title [NZBgeek copy 01].nzb``, or
-    ``Title [copy 01].nzb`` when the indexer is not known.
+    ``Title [copy 01].nzb`` when the indexer is not known. A path separator in
+    the indexer's name becomes ``-``: NZBGet names a job by the part of the
+    filename after the last one, which would cut the label in two.
     """
-    indexer = nzb_indexer_meta.supplier(row)
+    indexer = nzb_indexer_meta.supplier(row).replace("/", "-").replace("\\", "-")
     return "{} [{}copy {:02d}].nzb".format(
         row.get("title") or "submission", indexer + " " if indexer else "", number
     )

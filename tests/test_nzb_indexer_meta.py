@@ -559,3 +559,159 @@ def test_force_rescue_names_the_indexer_of_the_body_it_sends(tmp_path):
         assert rescue() == 55
         assert "nzb_bytes" not in append.call_args.kwargs
         assert append.call_args.kwargs["indexer"] == "NZBgeek"
+
+
+# --- only the root's own head, and that head's own metas --------------------
+
+
+def _plain(body):
+    return b"<nzb>" + body + _FILE + b"</nzb>"
+
+
+_TAGGED = b'<meta type="indexer">NZBgeek</meta>'
+
+
+def test_head_nested_in_another_element_is_not_the_nzb_head():
+    nested = b"<x><head><meta type='indexer'>Q</meta></head></x>"
+    out = nzb_indexer_meta.inject(_plain(nested), "NZBgeek")
+    assert out == _plain(b"<head>" + _TAGGED + b"</head>" + nested)
+    root = safe_fromstring(out)
+    assert [(m.get("type"), m.text) for m in root.findall("head/meta")] == [
+        ("indexer", "NZBgeek")
+    ]
+
+
+def test_head_after_another_child_is_still_the_nzb_head():
+    out = nzb_indexer_meta.inject(_plain(b"<x a='1'/><y>t</y><head></head>"), "NZBgeek")
+    assert out == _plain(b"<x a='1'/><y>t</y><head>" + _TAGGED + b"</head>")
+
+
+@pytest.mark.parametrize(
+    "meta",
+    [
+        b'<meta TYPE="indexer">Q</meta>',
+        b'<meta xtype="indexer">Q</meta>',
+        b'<meta type="indexers">Q</meta>',
+        b'<x><meta type="indexer">Q</meta></x>',
+        b'<meta type="indexer">&#32;&#x20;&#9;&#xA;&#13;</meta>',
+        b'<meta type="indexer"> <![CDATA[ ]]> <!-- Q --> </meta>',
+    ],
+)
+def test_metas_that_do_not_name_the_indexer_do_not_stop_the_tag(meta):
+    out = nzb_indexer_meta.inject(_plain(b"<head>" + meta + b"</head>"), "NZBgeek")
+    assert out == _plain(b"<head>" + meta + _TAGGED + b"</head>")
+
+
+@pytest.mark.parametrize(
+    "meta",
+    [
+        b'<meta type="INDEXER">Q</meta>',
+        b'<meta a="1" type="indexer" b="2">Q</meta>',
+        b'<meta type="indexer">&#81;</meta>',
+        b'<meta type="indexer"><b>Q</b></meta>',
+    ],
+)
+def test_metas_that_name_the_indexer_are_kept(meta):
+    body = _plain(b"<head>" + meta + b"</head>")
+    assert nzb_indexer_meta.inject(body, "NZBgeek") is body
+
+
+def test_head_closed_by_another_name_is_left_alone():
+    body = b"<nzb><head><meta type='a'>b</meta></nzb>"
+    assert nzb_indexer_meta.inject(body, "NZBgeek") is body
+
+
+def _canonical(element):
+    from xml.etree import ElementTree
+
+    return ElementTree.tostring(element)
+
+
+def test_every_shape_gains_exactly_one_tag_and_nothing_else_changes():
+    """Each well-formed start: same document, plus the one meta (or no change)."""
+    prologs = [
+        b"",
+        b"\xef\xbb\xbf",
+        b'<?xml version="1.0" encoding="UTF-8"?>\n',
+        b'<?xml version="1.0"?><!-- <nzb><head> --><?pi <head/> ?>\n',
+        b'<?xml version="1.0"?>\n<!DOCTYPE nzb PUBLIC "-//x//DTD NZB 1.1//EN" "x.dtd">',
+    ]
+    roots = [
+        b"<nzb>",
+        b'<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">',
+        b"<nzb\n  a='>' b=\"head> /head>\" >",
+    ]
+    heads = [
+        (b"", True),
+        (b"\n  ", True),
+        (b"<!-- <head></head> -->", True),
+        (b"<head/>", True),
+        (b"<head />", True),
+        (b"<head></head>", True),
+        (b"<head\n a='/head> /> >'>\n</head>", True),
+        (b'<head><meta type="password">p&amp;w</meta></head>', True),
+        (b"<head><meta type='password'><![CDATA[</head><meta>]]></meta></head>", True),
+        (b"<head><!-- <meta type='indexer'>Q</meta> --></head>", True),
+        (b"<head><meta type='indexer'/><meta type='indexer'></meta></head>", True),
+        (b"<head><x><meta type='indexer'>Q</meta></x></head>", True),
+        (b"<x><head><meta type='indexer'>Q</meta></head></x>", True),
+        (b"<x/><head></head>", True),
+        (b"<head><meta type='indexer'>Q</meta></head>", False),
+        (b"<head><meta type='x'>y</meta><meta type=\"indexer\">Q</meta></head>", False),
+    ]
+    checked = 0
+    for prolog in prologs:
+        for root_tag in roots:
+            for head, tagged in heads:
+                body = prolog + root_tag + head + _FILE * 2 + b"</nzb>"
+                before = safe_fromstring(body)
+                out = nzb_indexer_meta.inject(body, "A&B <x>")
+                source = io.BytesIO(body)
+                streamed = nzb_indexer_meta.read_start(source, "A&B <x>")
+                assert streamed + source.read() == out
+                if not tagged:
+                    assert out is body
+                    continue
+                after = safe_fromstring(out)
+                namespace = after.tag[: -len("nzb")]
+                own = after.findall(namespace + "head")
+                assert len(own) == 1
+                added = own[0].findall(namespace + "meta")[-1]
+                assert (added.get("type"), added.text) == ("indexer", "A&B <x>")
+                own[0].remove(added)
+                if not before.findall(namespace + "head"):
+                    assert len(own[0]) == 0 and not (own[0].text or "").strip()
+                    own[0].tail = None
+                    lead_text = after.text
+                    after.remove(own[0])
+                    after.text = lead_text
+                    before_text, before.text = before.text, None
+                    after.text = None
+                    assert not (before_text or "").strip()
+                assert _canonical(after) == _canonical(before)
+                checked += 1
+    assert checked == len(prologs) * len(roots) * 14
+
+
+@pytest.mark.parametrize(
+    "subset",
+    [
+        b"<!DOCTYPE nzb [ <!-- ]> <nzb><head> --> ]>",
+        b"<!DOCTYPE nzb [ <!ELEMENT nzb (head?, file*)> ]>",
+        b'<!DOCTYPE nzb SYSTEM "x.dtd" [\n]>',
+    ],
+)
+def test_doctype_with_an_internal_subset_is_sent_unchanged(subset):
+    body = subset + b"<nzb><head></head>" + _FILE + b"</nzb>"
+    assert safe_fromstring(body).tag == "nzb"
+    assert nzb_indexer_meta.inject(body, "NZBgeek") is body
+    source = io.BytesIO(body)
+    assert nzb_indexer_meta.read_start(source, "NZBgeek") + source.read() == body
+
+
+def test_copy_label_never_holds_a_path_separator():
+    row = {"title": "T", "indexer": "NZB/Finder\\VIP"}
+    assert member_filename(row, 1) == "T [NZB-Finder-VIP copy 01].nzb"
+    assert release_name(member_filename(row, 1)) == "T"
+    # The name inside the NZB is the indexer's own.
+    assert nzb_indexer_meta.supplier(row) == "NZB/Finder\\VIP"

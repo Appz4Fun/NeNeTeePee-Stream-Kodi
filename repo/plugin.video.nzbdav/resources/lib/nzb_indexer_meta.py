@@ -25,7 +25,9 @@ _READ_SIZE = 64 * 1024
 # to a megabyte of them, on a small box: each is written to give up or finish
 # at once instead of rescanning. An attribute run stops at the next "<", and
 # a comment, instruction, DOCTYPE or CDATA section that never closes is taken
-# to run to the end of the bytes.
+# to run to the end of the bytes. So is a DOCTYPE with an internal subset
+# ("[ ... ]"), whose end only a parser can find: no NZB an indexer writes has
+# one, and such a document is sent unchanged.
 _QUOTED = rb"""(?:[^<>"']|"[^"]*"|'[^']*')*"""
 # Text that is not markup, blanked before the search so a tag written inside
 # a comment or CDATA section is never taken for the real one.
@@ -33,19 +35,20 @@ _NOT_MARKUP = re.compile(
     rb"<!--.*?(?:-->|\Z)"
     rb"|<\?.*?(?:\?>|\Z)"
     rb"|<!\[CDATA\[.*?(?:\]\]>|\Z)"
-    rb"|<!DOCTYPE[^>\[]*(?:\[[^\]]*(?:\]|\Z)[^>\[]*)*(?:>|\Z)",
+    rb"|<!DOCTYPE[^>\[]*(?:>|\[.*|\Z)",
     re.DOTALL,
 )
 _ELEMENT = re.compile(rb"<[A-Za-z_:]")
-_NZB = re.compile(rb"<nzb(?=[\s>/])" + _QUOTED + rb">")
 _FILE = re.compile(rb"<file(?=[\s>/])")
-_HEAD = re.compile(rb"<head(?=[\s>/])" + _QUOTED + rb">")
-_HEAD_END = re.compile(rb"</head\s*>")
-# A meta's text holds no element; its CDATA is blanked in the text searched.
-_META = re.compile(rb"<meta(?=[\s>/])(" + _QUOTED + rb"?)(?:/>|>([^<]*)</meta\s*>)")
-# What a meta's text is besides its words.
-_NOT_TEXT = re.compile(rb"<!--.*?-->|<!\[CDATA\[|\]\]>", re.DOTALL)
-_INDEXER_TYPE = re.compile(rb"""(?:^|\s)type\s*=\s*(["'])\s*indexer\s*\1""", re.I)
+# A start, end or self-closed tag: (slash of an end tag, name, attributes).
+_TAG = re.compile(rb"<(/?)([A-Za-z_:][^\s<>/\"'=]*)(?=[\s>/])(" + _QUOTED + rb")>")
+_INDEXER_TYPE = re.compile(rb"""(?:^|\s)type\s*=\s*(["'])(?i:indexer)\1""")
+# What a meta's text is besides its words: comments, CDATA marks, and spaces
+# written as character references.
+_NOT_TEXT = re.compile(
+    rb"<!--.*?-->|<!\[CDATA\[|\]\]>|&#(?:[xX]0*(?:20|9|[aA]|[dD])|0*(?:32|9|10|13));",
+    re.DOTALL,
+)
 
 
 def clean_name(name):
@@ -131,13 +134,15 @@ def read_start(source, name):
 def _read_start(source, name):
     """``(bytes read from source, whether the tag was added to them)``."""
     data = b""
+    size = _READ_SIZE
     while True:
-        more = source.read(_READ_SIZE)
+        more = source.read(size)
         data += more
-        cut = _lead_end(data, not more)
+        size = len(data)  # each read doubles what is held: few passes over it
+        cut, markup = _lead_end(data, not more)
         if cut is not None or not more or len(data) >= _HEAD_WINDOW:
             break
-    lead = None if cut is None else _tagged(data[:cut], name)
+    lead = None if cut is None else _tagged(data[:cut], markup[:cut], name)
     if lead is None:
         return data, False
     return lead + data[cut:], True
@@ -149,48 +154,98 @@ def _blank(data):
 
 
 def _lead_end(data, complete):
-    """Where the text before the first ``<file>`` ends, or None if not yet seen.
+    """``(where the text before the first <file> ends, data blanked)``.
 
-    An NZB with no ``<file>`` at all (``complete``) is all lead.
+    ``(None, None)`` while no ``<file>`` has been read. An NZB with no
+    ``<file>`` at all (``complete``) is all lead. The first ``<file>`` stands
+    outside every blanked stretch, so the blanked lead is the blanked data up
+    to it.
     """
-    found = _FILE.search(_blank(data))
+    if not complete and b"<file" not in data:
+        return None, None
+    markup = _blank(data)
+    found = _FILE.search(markup)
     if found:
-        return found.start()
-    return len(data) if complete else None
+        return found.start(), markup
+    return (len(data), markup) if complete else (None, None)
 
 
-def _tagged(lead, name):
+def _children(markup, start):
+    """The child elements of the element whose start tag ends at ``start``.
+
+    ``(children, end tag of that element)``; each child is ``[start tag, end
+    tag, whether it holds text only]``. A self-closed child is its own end
+    tag. The element's end tag, and a child's, is None when ``markup`` stops
+    before it.
+    """
+    children = []
+    depth = 0
+    for tag in _TAG.finditer(markup, start):
+        if tag.group(1):
+            if depth == 0:
+                return children, tag
+            depth -= 1
+            if depth == 0:
+                children[-1][1] = tag
+            continue
+        closed = tag.group(3).endswith(b"/")
+        if depth == 0:
+            children.append([tag, tag if closed else None, True])
+        else:
+            children[-1][2] = False
+        if not closed:
+            depth += 1
+    return children, None
+
+
+def _names_indexer(lead, meta):
+    """Whether a child of ``<head>`` is an indexer meta with a name in it."""
+    opened, closed, text_only = meta
+    if opened.group(2) != b"meta" or not _INDEXER_TYPE.search(opened.group(3)):
+        return False
+    if closed is opened:
+        return False  # <meta type="indexer"/>
+    if not text_only:
+        return True  # elements inside it: not ours to judge, kept as it is
+    return bool(_NOT_TEXT.sub(b"", lead[opened.end() : closed.start()]).strip())
+
+
+def _tagged(lead, markup, name):
     """``lead`` (an NZB up to its first ``<file>``) with the indexer tag added.
+
+    ``markup`` is ``lead`` blanked. Only the root's own ``<head>`` and that
+    head's own metas count; one nested deeper is another element's.
 
     - A ``<head>`` holding a non-empty ``<meta type="indexer">`` is kept: None.
     - Any other ``<head>`` gets the tag just before ``</head>``.
     - With no ``<head>``, one holding the tag follows the opening ``<nzb>``.
 
     None (send the NZB unchanged) when the text is not a plain NZB start: not
-    ASCII-compatible (UTF-16), a root other than ``<nzb>``, or an open
-    ``<head>`` that does not close before the first ``<file>``.
+    ASCII-compatible (UTF-16), a DOCTYPE with an internal subset, a root other
+    than ``<nzb>``, or a ``<head>`` that does not close before the first
+    ``<file>``.
     """
     if lead[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" in lead[:64]:
         return None
-    markup = _blank(lead)
-    root = _NZB.search(markup)
     first = _ELEMENT.search(markup)
-    if not root or first.start() != root.start() or root.group().endswith(b"/>"):
+    root = _TAG.match(markup, first.start()) if first else None
+    if not root or root.group(2) != b"nzb" or root.group(3).endswith(b"/"):
         return None
     tag = meta_tag(name)
-    head = _HEAD.search(markup, root.end())
-    if not head:
+    heads = [
+        child
+        for child in _children(markup, root.end())[0]
+        if child[0].group(2) == b"head"
+    ]
+    if not heads:
         return lead[: root.end()] + b"<head>" + tag + b"</head>" + lead[root.end() :]
-    if head.group().endswith(b"/>"):
+    head = heads[0][0]
+    if heads[0][1] is head:  # <head/>
         opening = head.group()[:-2].rstrip() + b">"
         return lead[: head.start()] + opening + tag + b"</head>" + lead[head.end() :]
-    end = _HEAD_END.search(markup, head.end())
-    if not end:
+    metas, end = _children(markup, head.end())
+    if end is None or end.group(2) != b"head":
         return None
-    for meta in _META.finditer(markup, head.end(), end.start()):
-        if not _INDEXER_TYPE.search(meta.group(1)) or meta.group(2) is None:
-            continue
-        # The text as written: a name inside CDATA is a name.
-        if _NOT_TEXT.sub(b"", lead[meta.start(2) : meta.end(2)]).strip():
-            return None
+    if any(_names_indexer(lead, meta) for meta in metas):
+        return None
     return lead[: end.start()] + tag + lead[end.start() :]

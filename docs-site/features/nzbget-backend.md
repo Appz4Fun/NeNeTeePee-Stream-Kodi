@@ -272,7 +272,8 @@ list. The name is sent three ways, so a server can read whichever it supports:
   `NZBPR_Indexer`.
 
 Square brackets and control characters are removed from the name, runs of
-spaces become one space, and the name is cut to 64 bytes. When the indexer
+spaces become one space, and the name is cut to 64 bytes. In a job name, a
+slash or backslash in the indexer's name becomes a dash. When the indexer
 isn't known, nothing is added and the NZB is sent exactly as downloaded. When
 another listing of the same upload supplied the NZB because the first one's
 download failed, the name is that listing's indexer.
