@@ -35,7 +35,7 @@ _NOT_MARKUP = re.compile(
     rb"<!--.*?(?:-->|\Z)"
     rb"|<\?.*?(?:\?>|\Z)"
     rb"|<!\[CDATA\[.*?(?:\]\]>|\Z)"
-    rb"|<!DOCTYPE[^>\[]*(?:>|\[.*|\Z)",
+    rb"|<!DOCTYPE(?:[^>\[\"']|\"[^\"]*(?:\"|\Z)|'[^']*(?:'|\Z))*(?:>|\[.*|\Z)",
     re.DOTALL,
 )
 _ELEMENT = re.compile(rb"<[A-Za-z_:]")

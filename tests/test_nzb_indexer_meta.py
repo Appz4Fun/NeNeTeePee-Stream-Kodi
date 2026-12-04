@@ -495,6 +495,8 @@ def test_head_text_inside_cdata_is_not_taken_for_markup():
         b"<!DOCTYPE " + b"[]" * 40,
         b"<!DOCTYPE [" + b"]" * 200000,
         b"<!DOCTYPE [" * 90000,
+        b'<!DOCTYPE "' * 90000,
+        b"<!DOCTYPE '\"" * 90000,
         b"<nzb " * 200000,
         b'<nzb a="' * 100000,
         b"<nzb><head>" + b'<meta type="indexer">' * 40000,
@@ -616,6 +618,19 @@ def test_metas_that_name_the_indexer_are_kept(meta):
     assert nzb_indexer_meta.inject(body, "NZBgeek") is body
 
 
+@pytest.mark.parametrize(
+    "doctype",
+    [
+        b'<!DOCTYPE nzb SYSTEM "a>b[c]><nzb><head>">',
+        b"<!DOCTYPE nzb PUBLIC 'x' 'a><nzb><head></head><file>'>",
+    ],
+)
+def test_quoted_text_in_the_doctype_is_not_taken_for_markup(doctype):
+    out = nzb_indexer_meta.inject(doctype + _plain(b""), "NZBgeek")
+    assert out == doctype + _plain(b"<head>" + _TAGGED + b"</head>")
+    assert safe_fromstring(out).find("head/meta").text == "NZBgeek"
+
+
 def test_head_closed_by_another_name_is_left_alone():
     body = b"<nzb><head><meta type='a'>b</meta></nzb>"
     assert nzb_indexer_meta.inject(body, "NZBgeek") is body
@@ -699,6 +714,7 @@ def test_every_shape_gains_exactly_one_tag_and_nothing_else_changes():
         b"<!DOCTYPE nzb [ <!-- ]> <nzb><head> --> ]>",
         b"<!DOCTYPE nzb [ <!ELEMENT nzb (head?, file*)> ]>",
         b'<!DOCTYPE nzb SYSTEM "x.dtd" [\n]>',
+        b'<!DOCTYPE nzb [<!ATTLIST nzb a CDATA "x]> nzb>">]>',
     ],
 )
 def test_doctype_with_an_internal_subset_is_sent_unchanged(subset):
