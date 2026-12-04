@@ -597,6 +597,7 @@ def test_head_after_another_child_is_still_the_nzb_head():
         b'<x><meta type="indexer">Q</meta></x>',
         b'<meta type="indexer">&#32;&#x20;&#9;&#xA;&#13;</meta>',
         b'<meta type="indexer"> <![CDATA[ ]]> <!-- Q --> </meta>',
+        b'<meta type="indexer"> <?pi Q?> </meta>',
     ],
 )
 def test_metas_that_do_not_name_the_indexer_do_not_stop_the_tag(meta):

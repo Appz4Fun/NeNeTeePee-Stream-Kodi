@@ -43,10 +43,11 @@ _FILE = re.compile(rb"<file(?=[\s>/])")
 # A start, end or self-closed tag: (slash of an end tag, name, attributes).
 _TAG = re.compile(rb"<(/?)([A-Za-z_:][^\s<>/\"'=]*)(?=[\s>/])(" + _QUOTED + rb")>")
 _INDEXER_TYPE = re.compile(rb"""(?:^|\s)type\s*=\s*(["'])(?i:indexer)\1""")
-# What a meta's text is besides its words: comments, CDATA marks, and spaces
-# written as character references.
+# What a meta's text is besides its words: comments, instructions, CDATA
+# marks, and spaces written as character references.
 _NOT_TEXT = re.compile(
-    rb"<!--.*?-->|<!\[CDATA\[|\]\]>|&#(?:[xX]0*(?:20|9|[aA]|[dD])|0*(?:32|9|10|13));",
+    rb"<!--.*?-->|<\?.*?\?>|<!\[CDATA\[|\]\]>"
+    rb"|&#(?:[xX]0*(?:20|9|[aA]|[dD])|0*(?:32|9|10|13));",
     re.DOTALL,
 )
 
