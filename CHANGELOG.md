@@ -69,6 +69,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Back in the release list asks first, and can search a title again.** A
+  menu offers three choices: quit, quit and drop the stored search for this
+  title so the next open asks the indexers again, or cancel and stay in the
+  list. Before, the only way to search again within the cache window was to
+  clear every title's cache from the main menu
+  ([Search one title again](https://appz4fun.github.io/NeNeTeePee-Stream-Kodi/features/search-and-indexers/#search-one-title-again)).
 - **NZBGet is told which indexer each NZB came from.** A bulk copy is named
   `Release.Name [NZBgeek copy 01].nzb` in place of `[NZBDAV copy 01]`
   (`[copy 01]` when the indexer isn't known), the NZB's `<head>` gets a

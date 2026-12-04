@@ -145,6 +145,51 @@ The cache applies to the TMDBHelper player and to NeNeTeePee-Stream-Kodi's own
 plugin search and play routes, so replaying a title within the window reuses the
 earlier search instead of querying the indexers again.
 
+### Search one title again
+
+Within the cache window a title lists the same stored answer each time you
+open it, so a release posted since then does not show. To ask the indexers
+again for just that title, press Back (or ++esc++) in the release list. It
+opens a menu instead of closing the list:
+
+![The menu Back opens over the release list](../images/picker-back-menu.png)
+
+| Choice | What happens |
+| --- | --- |
+| **Quit** | The list closes and nothing plays, as Back always did. The stored search stays, so the next open is instant. |
+| **Quit & drop cache** | The list closes and the stored search for this title is deleted. A toast says "Search cache dropped for this title", and the next open of the title searches the indexers again. Every other title keeps its stored search. |
+| **Cancel** | The menu closes and you are back in the list, for a Back pressed by mistake. Back on the menu itself does the same. |
+
+```mermaid
+flowchart TD
+    list([Release list]) -- Back or Esc --> menu{Quit the release list?}
+    menu -- Quit --> keep[List closes<br/>stored search kept]
+    menu -- "Quit & drop cache" --> drop[List closes<br/>this title's stored search deleted]
+    menu -- Cancel, or Back --> list
+    keep --> cached([Next open: instant, same list])
+    drop --> fresh([Next open: searches the indexers again])
+
+    classDef stage fill:#151520,stroke:#4A9EFF,color:#FFFFFF
+    classDef endpoint fill:#1E1E2E,stroke:#34D399,color:#FFFFFF
+    classDef ask fill:#151520,stroke:#FBBF24,color:#FFFFFF
+    class keep,drop stage
+    class list,cached,fresh endpoint
+    class menu ask
+```
+
+Here Back is first answered with Cancel, then with **Quit & drop cache**. The
+same title is opened again: it is searched afresh, and the list gains a
+release that was posted after the first search.
+
+![Back, Cancel, then Back and Quit & drop cache; the next open searches again](../images/picker-back-menu.gif)
+
+Only the search is dropped. Finished downloads, the NFO and MediaInfo texts
+already read, and the parsed release names are kept, so the new search is no
+slower than a first one. With **Cache duration** set to `0` nothing is stored,
+so there is nothing to drop and Back closes the list at once. The
+[StreamNZB](streamnzb-backend.md) list also closes at once: it asks StreamNZB
+every time and stores no search.
+
 For the internal mechanics, including the query planner, caps handling, and the exact
 result fields, see [How it works → Search pipeline](../how-it-works/search-pipeline.md).
 

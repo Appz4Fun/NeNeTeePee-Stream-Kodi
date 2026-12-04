@@ -228,6 +228,7 @@ def _script_play_picker_and_resolve(
 ):
     """Open the RunScript picker and resolve the selection (no-op on cancel)."""
     import resources.lib.router as _router
+    from resources.lib.cache import current_dropper
     from resources.lib.results_dialog import show_results_dialog
 
     _router._script_play_stage("picker open")
@@ -237,6 +238,7 @@ def _script_play_picker_and_resolve(
         year=year,
         total_count=total_count,
         all_results=all_rows,
+        drop_cache=current_dropper(),
     )
     if not selected:
         _router._script_play_stage("picker cancelled")

@@ -36,7 +36,10 @@ and container.
   per copy, set **Sorting › Results view** to **List**.
 - The status bar shows how many releases and sources passed your filters.
 - Press ++enter++ (OK) on a row to download and play it.
-- Press ++esc++ (Back) to close the picker without playing anything.
+- Press ++esc++ (Back) to leave the picker without playing anything. A menu
+  asks whether to quit, to quit and drop this title's stored search so the
+  next open searches again, or to stay
+  ([Search one title again](../features/search-and-indexers.md#search-one-title-again)).
 
 If you turn on **Auto-select best match (skip result list)** on the **Sorting**
 tab, NeNeTeePee-Stream-Kodi skips the picker and plays the top-ranked result that passed your

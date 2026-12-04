@@ -2936,3 +2936,23 @@ msgstr ""
 msgctxt "#30794"
 msgid "Going back. The download keeps running in NZBGet."
 msgstr ""
+
+msgctxt "#30795"
+msgid "Quit the release list?"
+msgstr ""
+
+msgctxt "#30796"
+msgid "Quit"
+msgstr ""
+
+msgctxt "#30797"
+msgid "Quit & drop cache (the next open searches again)"
+msgstr ""
+
+msgctxt "#30798"
+msgid "Cancel"
+msgstr ""
+
+msgctxt "#30799"
+msgid "Search cache dropped for this title"
+msgstr ""

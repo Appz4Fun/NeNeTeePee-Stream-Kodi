@@ -9,7 +9,13 @@ import xbmc
 import xbmcaddon
 import xbmcgui
 
-from resources.lib import doc_fetch, nfo_viewer, release_docs, release_index
+from resources.lib import (
+    doc_fetch,
+    nfo_viewer,
+    picker_quit,
+    release_docs,
+    release_index,
+)
 from resources.lib.filter_audio import audio_label
 from resources.lib.http_util import format_size as _format_size
 from resources.lib.i18n import fmt as _fmt
@@ -548,6 +554,9 @@ class ResultsDialog(xbmcgui.WindowXMLDialog):
         self.selected_result = None
         self._closing = False
         self._viewing = False
+        # Deletes this search's cache entry; None when it has none to drop.
+        self._drop_cache = kwargs.get("drop_cache")
+        self._asking = False
         self._ok_hold = OkHold(self._show_all, self._select_focused)
         super().__init__(*args)
 
@@ -717,6 +726,29 @@ class ResultsDialog(xbmcgui.WindowXMLDialog):
         self.selected_result = None
         self.close()
 
+    def _back(self):
+        """Back or Escape: ask whether to quit, and whether to drop the cache.
+
+        The menu (``picker_quit``) is only asked when this search has a cache
+        entry to drop; a picker without one closes at once, as before. Its
+        "Cancel" row, and Back on the menu, return to the list.
+        """
+        if self._closing or self._asking:
+            return
+        if self._drop_cache is None:
+            self._cancel()
+            return
+        self._asking = True
+        try:
+            choice = picker_quit.ask()
+        finally:
+            self._asking = False
+        if choice == picker_quit.CHOICE_STAY:
+            return
+        if choice == picker_quit.CHOICE_QUIT_DROP:
+            picker_quit.drop(self._drop_cache)
+        self._cancel()
+
     def onClick(self, controlId):
         """Handle item selection."""
         if controlId == self._list_id and not self._ok_hold.defer_selection():
@@ -735,7 +767,7 @@ class ResultsDialog(xbmcgui.WindowXMLDialog):
             if self._focused_id() == self._list_id:
                 self._open_viewer()
         elif action_id in (ACTION_PREVIOUS_MENU, ACTION_NAV_BACK):
-            self._cancel()
+            self._back()
         elif action_id in (ACTION_CONTEXT_MENU, 0xF043):
             # Kodi emits ContextMenu early for a native long OK press. Wait
             # for the physical release or five seconds on supported devices.
@@ -762,7 +794,9 @@ def _results_view(addon):
     return _VIEW_SETTING.get(value, VIEW_COMPACT)
 
 
-def show_results_dialog(results, title="", year="", total_count=0, all_results=None):
+def show_results_dialog(  # pylint: disable=too-many-arguments
+    results, title="", year="", total_count=0, all_results=None, drop_cache=None
+):
     """Show the full-screen results dialog and wait for the user pick.
 
     Args:
@@ -778,6 +812,10 @@ def show_results_dialog(results, title="", year="", total_count=0, all_results=N
             a non-empty filtered list, the context-menu button toggles
             the filter status even when both lists contain the same rows;
             when ``results`` is empty the dialog opens directly in show-all mode.
+        drop_cache: Optional callable that deletes this search's cache
+            entry (``cache.current_dropper``). With one, Back opens a menu:
+            quit, quit and drop the cache, or stay. Without one, Back
+            closes the picker at once.
 
     Returns:
         The chosen result dict (same object reference from whichever view
@@ -802,6 +840,7 @@ def show_results_dialog(results, title="", year="", total_count=0, all_results=N
         total_count=total_count,
         all_results=all_results,
         view=view,
+        drop_cache=drop_cache,
     )
     try:
         dialog.doModal()
