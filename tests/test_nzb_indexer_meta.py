@@ -598,6 +598,10 @@ def test_head_after_another_child_is_still_the_nzb_head():
         b'<meta type="indexer">&#32;&#x20;&#9;&#xA;&#13;</meta>',
         b'<meta type="indexer"> <![CDATA[ ]]> <!-- Q --> </meta>',
         b'<meta type="indexer"> <?pi Q?> </meta>',
+        b"""<meta type="password" note=" type='indexer'">Q</meta>""",
+        b"""<meta note=' type="indexer" ' type='password'>Q</meta>""",
+        b'<meta note="a=b type=" type="x" other="indexer">Q</meta>',
+        b'<meta type=" indexer">Q</meta>',
     ],
 )
 def test_metas_that_do_not_name_the_indexer_do_not_stop_the_tag(meta):
@@ -612,6 +616,8 @@ def test_metas_that_do_not_name_the_indexer_do_not_stop_the_tag(meta):
         b'<meta a="1" type="indexer" b="2">Q</meta>',
         b'<meta type="indexer">&#81;</meta>',
         b'<meta type="indexer"><b>Q</b></meta>',
+        b"""<meta note=" type='password'" type = 'Indexer'>Q</meta>""",
+        b'<meta type="&#105;ndexe&#x72;">Q</meta>',
     ],
 )
 def test_metas_that_name_the_indexer_are_kept(meta):
@@ -732,3 +738,30 @@ def test_copy_label_never_holds_a_path_separator():
     assert release_name(member_filename(row, 1)) == "T"
     # The name inside the NZB is the indexer's own.
     assert nzb_indexer_meta.supplier(row) == "NZB/Finder\\VIP"
+
+
+_LATE_HEAD = b"<head><meta type='indexer'>Q</meta></head>"
+
+
+@pytest.mark.parametrize(
+    "padding",
+    [0, 64 * 1024 - 20, 1024 * 1024 - 13, 1024 * 1024 - 10, 3 * 1024 * 1024 + 7],
+)
+def test_head_after_the_first_file_leaves_the_nzb_as_it_is(padding):
+    # Not a valid NZB (the head comes first), but its own indexer name wins:
+    # no second head is put in front of it, wherever the reads cut the text.
+    body = b"<nzb><file/>" + b" " * padding + _LATE_HEAD + b"</nzb>"
+    assert nzb_indexer_meta.inject(body, "NZBgeek") is body
+    source = io.BytesIO(body)
+    start = nzb_indexer_meta.read_start(source, "NZBgeek")
+    assert start + source.read() == body
+
+
+@pytest.mark.parametrize("padding", [0, 1024 * 1024 - 13, 2 * 1024 * 1024])
+def test_header_after_the_first_file_is_not_a_head(padding):
+    body = b"<nzb><file/>" + b" " * padding + b"<header/><heads/></nzb>"
+    tagged = b"<nzb><head>" + _TAGGED + b"</head>" + body[5:]
+    assert nzb_indexer_meta.inject(body, "NZBgeek") == tagged
+    source = io.BytesIO(body)
+    start = nzb_indexer_meta.read_start(source, "NZBgeek")
+    assert start + source.read() == tagged

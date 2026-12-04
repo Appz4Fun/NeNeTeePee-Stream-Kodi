@@ -40,9 +40,11 @@ _NOT_MARKUP = re.compile(
 )
 _ELEMENT = re.compile(rb"<[A-Za-z_:]")
 _FILE = re.compile(rb"<file(?=[\s>/])")
+_HEAD = re.compile(rb"<head(?=[\s>/])")
 # A start, end or self-closed tag: (slash of an end tag, name, attributes).
 _TAG = re.compile(rb"<(/?)([A-Za-z_:][^\s<>/\"'=]*)(?=[\s>/])(" + _QUOTED + rb")>")
-_INDEXER_TYPE = re.compile(rb"""(?:^|\s)type\s*=\s*(["'])(?i:indexer)\1""")
+_ATTRIBUTE = re.compile(rb"""([^\s=<>"'/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+_CHAR_REF = re.compile(rb"&#(?:[xX]([0-9a-fA-F]{1,6})|([0-9]{1,7}));")
 # What a meta's text is besides its words: comments, instructions, CDATA
 # marks, and spaces written as character references.
 _NOT_TEXT = re.compile(
@@ -123,8 +125,8 @@ def inject(nzb_bytes, name):
 def read_start(source, name):
     """The start of the NZB open at ``source``, with the indexer tag added.
 
-    Reads ``source`` (a binary stream at its start) up to its first ``<file>``
-    and returns every byte read, the tag placed among them; the caller sends
+    Reads ``source`` (a seekable binary stream at its start) up to its first
+    ``<file>`` and returns every byte read, the tag placed among them; the caller sends
     these and then the rest of the stream. Nothing is read (``b""``) when
     ``name`` is empty.
     """
@@ -146,7 +148,27 @@ def _read_start(source, name):
     lead = None if cut is None else _tagged(data[:cut], markup[:cut], name)
     if lead is None:
         return data, False
+    lead, new_head = lead
+    if new_head and (_HEAD.search(data, cut) or _head_ahead(source, data[-5:])):
+        return data, False  # a <head> after the first <file>: not ours to judge
     return lead + data[cut:], True
+
+
+def _head_ahead(source, tail):
+    """Whether ``<head`` is written in the rest of ``source``.
+
+    ``tail`` is the last few bytes already read, for a tag cut in two by the
+    read. ``source`` is left where it was.
+    """
+    position = source.tell()
+    try:
+        for chunk in iter(lambda: source.read(_HEAD_WINDOW), b""):
+            if _HEAD.search(tail + chunk):
+                return True
+            tail = chunk[-5:]
+        return False
+    finally:
+        source.seek(position)
 
 
 def _blank(data):
@@ -199,10 +221,32 @@ def _children(markup, start):
     return children, None
 
 
+def _char(ref):
+    """The byte a character reference stands for; itself when not ASCII."""
+    code = int(ref.group(1), 16) if ref.group(1) else int(ref.group(2))
+    return bytes((code,)) if code < 128 else ref.group(0)
+
+
+def _is_indexer_type(attributes):
+    """Whether a start tag's attributes hold ``type="indexer"``.
+
+    The attributes are read one after another, each with its quoted value,
+    so ``type=`` written inside another attribute's value is not taken for
+    the attribute.
+    """
+    for attribute in _ATTRIBUTE.finditer(attributes):
+        if attribute.group(1) == b"type":
+            value = attribute.group(2)
+            if value is None:
+                value = attribute.group(3)
+            return _CHAR_REF.sub(_char, value).lower() == b"indexer"
+    return False
+
+
 def _names_indexer(lead, meta):
     """Whether a child of ``<head>`` is an indexer meta with a name in it."""
     opened, closed, text_only = meta
-    if opened.group(2) != b"meta" or not _INDEXER_TYPE.search(opened.group(3)):
+    if opened.group(2) != b"meta" or not _is_indexer_type(opened.group(3)):
         return False
     if closed is opened:
         return False  # <meta type="indexer"/>
@@ -212,14 +256,16 @@ def _names_indexer(lead, meta):
 
 
 def _tagged(lead, markup, name):
-    """``lead`` (an NZB up to its first ``<file>``) with the indexer tag added.
+    """``(lead with the indexer tag added, whether in a head of its own)``.
 
-    ``markup`` is ``lead`` blanked. Only the root's own ``<head>`` and that
+    ``lead`` is an NZB up to its first ``<file>`` and ``markup`` is ``lead``
+    blanked. Only the root's own ``<head>`` and that
     head's own metas count; one nested deeper is another element's.
 
     - A ``<head>`` holding a non-empty ``<meta type="indexer">`` is kept: None.
     - Any other ``<head>`` gets the tag just before ``</head>``.
-    - With no ``<head>``, one holding the tag follows the opening ``<nzb>``.
+    - With no ``<head>``, one holding the tag follows the opening ``<nzb>``;
+      the caller drops it when a ``<head>`` is written later in the NZB.
 
     None (send the NZB unchanged) when the text is not a plain NZB start: not
     ASCII-compatible (UTF-16), a DOCTYPE with an internal subset, a root other
@@ -239,14 +285,16 @@ def _tagged(lead, markup, name):
         if child[0].group(2) == b"head"
     ]
     if not heads:
-        return lead[: root.end()] + b"<head>" + tag + b"</head>" + lead[root.end() :]
+        new = lead[: root.end()] + b"<head>" + tag + b"</head>" + lead[root.end() :]
+        return new, True
     head = heads[0][0]
     if heads[0][1] is head:  # <head/>
         opening = head.group()[:-2].rstrip() + b">"
-        return lead[: head.start()] + opening + tag + b"</head>" + lead[head.end() :]
+        new = lead[: head.start()] + opening + tag + b"</head>" + lead[head.end() :]
+        return new, False
     metas, end = _children(markup, head.end())
     if end is None or end.group(2) != b"head":
         return None
     if any(_names_indexer(lead, meta) for meta in metas):
         return None
-    return lead[: end.start()] + tag + lead[end.start() :]
+    return lead[: end.start()] + tag + lead[end.start() :], False
