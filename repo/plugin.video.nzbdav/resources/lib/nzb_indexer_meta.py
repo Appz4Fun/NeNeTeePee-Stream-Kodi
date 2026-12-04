@@ -43,7 +43,7 @@ _FILE = re.compile(rb"<file(?=[\s>/])")
 _HEAD = re.compile(rb"<head(?=[\s>/])")
 # A start, end or self-closed tag: (slash of an end tag, name, attributes).
 _TAG = re.compile(rb"<(/?)([A-Za-z_:][^\s<>/\"'=]*)(?=[\s>/])(" + _QUOTED + rb")>")
-_ATTRIBUTE = re.compile(rb"""([^\s=<>"'/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+_ATTRIBUTE = re.compile(rb"""\s*([^\s=<>"'/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 _CHAR_REF = re.compile(rb"&#(?:[xX]([0-9a-fA-F]{1,6})|([0-9]{1,7}));")
 # What a meta's text is besides its words: comments, instructions, CDATA
 # marks, and spaces written as character references.
@@ -230,16 +230,19 @@ def _char(ref):
 def _is_indexer_type(attributes):
     """Whether a start tag's attributes hold ``type="indexer"``.
 
-    The attributes are read one after another, each with its quoted value,
-    so ``type=`` written inside another attribute's value is not taken for
-    the attribute.
+    The attributes are read one after another from the start, each with its
+    quoted value, so ``type=`` written inside another attribute's value is
+    not taken for the attribute. Reading stops at text that is not an
+    attribute, which keeps it to one pass over hostile bytes.
     """
-    for attribute in _ATTRIBUTE.finditer(attributes):
+    attribute = _ATTRIBUTE.match(attributes)
+    while attribute:
         if attribute.group(1) == b"type":
             value = attribute.group(2)
             if value is None:
                 value = attribute.group(3)
             return _CHAR_REF.sub(_char, value).lower() == b"indexer"
+        attribute = _ATTRIBUTE.match(attributes, attribute.end())
     return False
 
 

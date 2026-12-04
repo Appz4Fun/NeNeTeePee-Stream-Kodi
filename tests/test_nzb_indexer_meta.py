@@ -533,6 +533,28 @@ def test_hostile_bodies_with_a_real_nzb_start_are_answered_at_once(body):
     assert time.monotonic() - started < 5
 
 
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        b"a" * 900000,
+        b" a" * 400000,
+        b" a=" * 300000,
+        b" a = " * 180000,
+        b" a='1'" * 150000,
+        b" a='1' " + b"b" * 800000,
+        b" type='" + b"&#1" * 300000 + b"'",
+    ],
+)
+def test_hostile_meta_attributes_are_read_in_one_pass(attributes):
+    import time
+
+    meta = b"<meta " + attributes + b">Q</meta>"
+    started = time.monotonic()
+    out = nzb_indexer_meta.inject(_plain(b"<head>" + meta + b"</head>"), "NZBgeek")
+    assert out == _plain(b"<head>" + meta + _TAGGED + b"</head>")
+    assert time.monotonic() - started < 5
+
+
 def test_force_rescue_names_the_indexer_of_the_body_it_sends(tmp_path):
     from types import SimpleNamespace
 
