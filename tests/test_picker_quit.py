@@ -267,6 +267,28 @@ def test_plugin_search_picker_gets_the_dropper(cache_dir):
     assert dialog.call_args.kwargs["drop_cache"] is drop_current
 
 
+def test_plugin_play_picker_gets_the_dropper(cache_dir):
+    from resources.lib.router_play import _handle_play_filter_and_select
+
+    del cache_dir
+    set_cached("movie", "Movie", [_row()], year="2024")
+    rows = [_row()]
+    with patch(
+        "resources.lib.results_dialog.show_results_dialog", return_value=None
+    ) as dialog, patch("xbmcaddon.Addon") as addon_cls, patch(
+        "resources.lib.filter.filter_results", return_value=(rows, rows)
+    ), patch(
+        "resources.lib.router._tag_available", return_value=None
+    ), patch(
+        "resources.lib.router_play.xbmcplugin"
+    ) as plugin:
+        addon_cls.return_value.getSetting.return_value = "false"
+        _handle_play_filter_and_select(9, rows, "Movie", "2024", MagicMock(), None)
+    assert dialog.call_args.kwargs["drop_cache"] is drop_current
+    # Leaving the picker without a pick still resolves the handle as failed.
+    assert plugin.setResolvedUrl.call_args.args[:2] == (9, False)
+
+
 def test_script_picker_gets_the_dropper(cache_dir):
     del cache_dir
     set_cached("movie", "Movie", [_row()], year="2024")
