@@ -247,6 +247,7 @@ _FALLBACK_STRINGS = {
     30797: "Quit & drop cache (the next open searches again)",
     30798: "Cancel",
     30799: "Search cache dropped for this title",
+    30800: "Could not drop the search cache for this title",
     30696: "not downloading 1 duplicate",
     30697: "not downloading {} duplicates",
     30700: "{} copies ({} listings on {} indexers)",

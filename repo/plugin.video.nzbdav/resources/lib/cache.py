@@ -331,22 +331,22 @@ def set_cached(search_type, title, results, settings_getter=None, **kwargs):
 
 
 def drop_current():
-    """Delete the entry of the search this run made; True when one was deleted.
+    """Delete the entry of the search this run made; False if it is still there.
 
     The next open of the same title then asks the indexers again instead of
     listing the stored answer. Only that one search is dropped: every other
-    title keeps its entry. A run that made no cached search, and an entry
-    that is already gone, are nothing to do.
+    title keeps its entry. True when the entry is gone, which includes a
+    search that was never stored (it failed in part, so nothing was kept).
+    False when the file could not be deleted, or this run made no cached
+    search at all.
     """
     path = _CURRENT["path"]
     if path is None:
         return False
-    _READ_TIMESTAMPS.pop(path, None)
-    _STALE_PASSES.discard(path)
     try:
         os.remove(path)
     except FileNotFoundError:
-        return False
+        pass
     except OSError as exc:
         xbmc.log(
             "NeNeTeePee-Stream-Kodi: Could not drop the search cache entry: "
@@ -354,7 +354,12 @@ def drop_current():
             xbmc.LOGWARNING,
         )
         return False
-    xbmc.log("NeNeTeePee-Stream-Kodi: Dropped this search's cache entry", xbmc.LOGINFO)
+    else:
+        xbmc.log(
+            "NeNeTeePee-Stream-Kodi: Dropped this search's cache entry", xbmc.LOGINFO
+        )
+    _READ_TIMESTAMPS.pop(path, None)
+    _STALE_PASSES.discard(path)
     return True
 
 

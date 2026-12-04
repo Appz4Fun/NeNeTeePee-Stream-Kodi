@@ -51,18 +51,19 @@ def ask():
 
 
 def drop(drop_cache):
-    """Run ``drop_cache`` and say that the next open searches again.
+    """Run ``drop_cache`` and say whether the next open searches again.
 
-    A drop that fails must not keep the viewer in the picker: it is logged
-    and the quit goes on, without the toast.
+    ``drop_cache`` answers False when the entry is still there
+    (``cache.drop_current``). A drop that fails must not keep the viewer in
+    the picker: it is logged, the toast says so, and the quit goes on.
     """
     try:
-        drop_cache()
+        dropped = drop_cache() is not False
     except Exception as exc:  # pylint: disable=broad-except
         xbmc.log(
             "NeNeTeePee-Stream-Kodi: dropping the search cache entry failed: "
             "{}".format(exc),
             xbmc.LOGWARNING,
         )
-        return
-    notify(_addon_name(), _string(30799), _TOAST_MS)
+        dropped = False
+    notify(_addon_name(), _string(30799 if dropped else 30800), _TOAST_MS)

@@ -10,7 +10,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 import resources.lib.cache as cache_module
 from resources.lib import picker_quit
-from resources.lib.cache import current_dropper, drop_current, get_cached, set_cached
 from resources.lib.results_dialog import (
     ACTION_NAV_BACK,
     ACTION_PREVIOUS_MENU,
@@ -92,18 +91,25 @@ def test_ask_quits_when_kodi_cannot_show_the_menu():
 
 
 def test_drop_runs_the_callback_and_says_so():
-    drop_cache = MagicMock()
+    drop_cache = MagicMock(return_value=True)
     with patch.object(picker_quit, "notify") as notify:
         picker_quit.drop(drop_cache)
     drop_cache.assert_called_once_with()
     assert notify.call_args.args[1] == "Search cache dropped for this title"
 
 
-def test_drop_that_fails_is_logged_and_shows_no_toast():
+def test_drop_that_could_not_delete_says_so():
+    # cache.drop_current answers False when the file is still there.
+    with patch.object(picker_quit, "notify") as notify:
+        picker_quit.drop(MagicMock(return_value=False))
+    assert notify.call_args.args[1] == "Could not drop the search cache for this title"
+
+
+def test_drop_that_raises_is_logged_and_says_it_failed():
     drop_cache = MagicMock(side_effect=OSError("read-only"))
     with patch.object(picker_quit, "notify") as notify:
         picker_quit.drop(drop_cache)
-    notify.assert_not_called()
+    assert notify.call_args.args[1] == "Could not drop the search cache for this title"
 
 
 # ---------------------------------------------------------------------------
@@ -187,62 +193,65 @@ def test_back_after_a_pick_does_not_ask():
 
 def test_no_dropper_before_any_search(cache_dir):
     del cache_dir
-    assert current_dropper() is None
-    assert drop_current() is False
+    assert cache_module.current_dropper() is None
+    assert cache_module.drop_current() is False
 
 
 def test_drop_current_deletes_only_this_search(cache_dir):
-    set_cached("movie", "Other", [_row("Other.2020.1080p")], year="2020")
-    set_cached("movie", "Movie", [_row()], year="2024")
+    cache_module.set_cached("movie", "Other", [_row("Other.2020.1080p")], year="2020")
+    cache_module.set_cached("movie", "Movie", [_row()], year="2024")
     assert len(os.listdir(cache_dir)) == 2
 
-    drop = current_dropper()
+    drop = cache_module.current_dropper()
     assert drop is not None
     assert drop() is True
 
-    assert get_cached("movie", "Movie", year="2024") is None
-    assert get_cached("movie", "Other", year="2020") is not None
+    assert cache_module.get_cached("movie", "Movie", year="2024") is None
+    assert cache_module.get_cached("movie", "Other", year="2020") is not None
 
 
 def test_drop_current_follows_a_cache_hit(cache_dir):
-    set_cached("movie", "Movie", [_row()], year="2024")
-    set_cached("movie", "Other", [_row("Other.2020.1080p")], year="2020")
+    cache_module.set_cached("movie", "Movie", [_row()], year="2024")
+    cache_module.set_cached("movie", "Other", [_row("Other.2020.1080p")], year="2020")
     # The picker lists the search read last, not the one written last.
-    assert get_cached("movie", "Movie", year="2024") is not None
+    assert cache_module.get_cached("movie", "Movie", year="2024") is not None
 
-    assert drop_current() is True
+    assert cache_module.drop_current() is True
 
     assert [name for name in os.listdir(cache_dir) if "Other" in name]
     assert not [name for name in os.listdir(cache_dir) if "Movie" in name]
 
 
-def test_drop_current_after_a_miss_has_nothing_to_delete(cache_dir):
+def test_drop_current_after_a_miss_counts_as_dropped(cache_dir):
     del cache_dir
-    assert get_cached("movie", "Movie", year="2024") is None
-    # The menu is still offered: the search just was not stored.
-    assert current_dropper() is not None
-    assert drop_current() is False
+    assert cache_module.get_cached("movie", "Movie", year="2024") is None
+    # The menu is still offered: the search just was not stored, and the
+    # next open searches again either way.
+    assert cache_module.current_dropper() is not None
+    assert cache_module.drop_current() is True
 
 
 def test_no_dropper_when_the_cache_is_off(cache_dir):
     del cache_dir
     cache_module.xbmcaddon.Addon.return_value.getSetting.return_value = "0"
-    assert get_cached("movie", "Movie", year="2024") is None
-    set_cached("movie", "Movie", [_row()], year="2024")
-    assert current_dropper() is None
+    assert cache_module.get_cached("movie", "Movie", year="2024") is None
+    cache_module.set_cached("movie", "Movie", [_row()], year="2024")
+    assert cache_module.current_dropper() is None
 
 
-def test_drop_current_survives_a_delete_that_fails(cache_dir):
-    del cache_dir
-    set_cached("movie", "Movie", [_row()], year="2024")
+def test_drop_current_reports_a_delete_that_fails(cache_dir):
+    cache_module.set_cached("movie", "Movie", [_row()], year="2024")
     with patch.object(cache_module.os, "remove", side_effect=PermissionError("ro")):
-        assert drop_current() is False
+        assert cache_module.drop_current() is False
+    # The entry is still there and still served.
+    assert len(os.listdir(cache_dir)) == 1
+    assert cache_module.get_cached("movie", "Movie", year="2024") is not None
 
 
 def test_dropped_entry_is_not_rewritten_by_keep_parsed(cache_dir):
-    set_cached("movie", "Movie", [_row()], year="2024")
-    rows = get_cached("movie", "Movie", year="2024")
-    assert drop_current() is True
+    cache_module.set_cached("movie", "Movie", [_row()], year="2024")
+    rows = cache_module.get_cached("movie", "Movie", year="2024")
+    assert cache_module.drop_current() is True
     for row in rows:
         row.pop("_meta", None)
     cache_module.keep_parsed("movie", "Movie", rows, year="2024")
@@ -256,7 +265,7 @@ def test_dropped_entry_is_not_rewritten_by_keep_parsed(cache_dir):
 
 def test_plugin_search_picker_gets_the_dropper(cache_dir):
     del cache_dir
-    set_cached("movie", "Movie", [_row()], year="2024")
+    cache_module.set_cached("movie", "Movie", [_row()], year="2024")
     rows = [_row()]
     with patch(
         "resources.lib.results_dialog.show_results_dialog", return_value=None
@@ -264,14 +273,14 @@ def test_plugin_search_picker_gets_the_dropper(cache_dir):
         "resources.lib.router_play.xbmcplugin"
     ):
         _handle_search_tag_and_picker(1, {}, rows, rows, "Movie", "2024", 1)
-    assert dialog.call_args.kwargs["drop_cache"] is drop_current
+    assert dialog.call_args.kwargs["drop_cache"] is cache_module.drop_current
 
 
 def test_plugin_play_picker_gets_the_dropper(cache_dir):
     from resources.lib.router_play import _handle_play_filter_and_select
 
     del cache_dir
-    set_cached("movie", "Movie", [_row()], year="2024")
+    cache_module.set_cached("movie", "Movie", [_row()], year="2024")
     rows = [_row()]
     with patch(
         "resources.lib.results_dialog.show_results_dialog", return_value=None
@@ -284,20 +293,20 @@ def test_plugin_play_picker_gets_the_dropper(cache_dir):
     ) as plugin:
         addon_cls.return_value.getSetting.return_value = "false"
         _handle_play_filter_and_select(9, rows, "Movie", "2024", MagicMock(), None)
-    assert dialog.call_args.kwargs["drop_cache"] is drop_current
+    assert dialog.call_args.kwargs["drop_cache"] is cache_module.drop_current
     # Leaving the picker without a pick still resolves the handle as failed.
     assert plugin.setResolvedUrl.call_args.args[:2] == (9, False)
 
 
 def test_script_picker_gets_the_dropper(cache_dir):
     del cache_dir
-    set_cached("movie", "Movie", [_row()], year="2024")
+    cache_module.set_cached("movie", "Movie", [_row()], year="2024")
     rows = [_row()]
     with patch(
         "resources.lib.results_dialog.show_results_dialog", return_value=None
     ) as dialog:
         _script_play_picker_and_resolve({}, rows, rows, "Movie", "2024", 1, None)
-    assert dialog.call_args.kwargs["drop_cache"] is drop_current
+    assert dialog.call_args.kwargs["drop_cache"] is cache_module.drop_current
 
 
 def test_script_picker_gets_no_dropper_without_a_cached_search(cache_dir):

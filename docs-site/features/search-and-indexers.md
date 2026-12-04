@@ -157,7 +157,7 @@ opens a menu instead of closing the list:
 | Choice | What happens |
 | --- | --- |
 | **Quit** | The list closes and nothing plays, as Back always did. The stored search stays, so the next open is instant. |
-| **Quit & drop cache** | The list closes and the stored search for this title is deleted. A toast says "Search cache dropped for this title", and the next open of the title searches the indexers again. Every other title keeps its stored search. |
+| **Quit & drop cache** | The list closes and the stored search for this title is deleted. A toast says "Search cache dropped for this title", and the next open of the title searches the indexers again. Every other title keeps its stored search. If the file cannot be deleted, the toast says "Could not drop the search cache for this title" and the stored search stays. |
 | **Cancel** | The menu closes and you are back in the list, for a Back pressed by mistake. Back on the menu itself does the same. |
 
 ```mermaid
@@ -169,12 +169,12 @@ flowchart TD
     keep --> cached([Next open: instant, same list])
     drop --> fresh([Next open: searches the indexers again])
 
-    classDef stage fill:#151520,stroke:#4A9EFF,color:#FFFFFF
-    classDef endpoint fill:#1E1E2E,stroke:#34D399,color:#FFFFFF
-    classDef ask fill:#151520,stroke:#FBBF24,color:#FFFFFF
-    class keep,drop stage
-    class list,cached,fresh endpoint
-    class menu ask
+    classDef main fill:#1b1714,stroke:#cfa6f2,color:#f1eae2
+    classDef done fill:#1b1714,stroke:#6cc9b4,color:#f1eae2
+    classDef other fill:#1b1714,stroke:#b3a79b,color:#f1eae2
+    class list,menu,drop main
+    class cached,fresh done
+    class keep other
 ```
 
 Here Back is first answered with Cancel, then with **Quit & drop cache**. The

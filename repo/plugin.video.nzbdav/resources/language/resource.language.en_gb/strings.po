@@ -2956,3 +2956,7 @@ msgstr ""
 msgctxt "#30799"
 msgid "Search cache dropped for this title"
 msgstr ""
+
+msgctxt "#30800"
+msgid "Could not drop the search cache for this title"
+msgstr ""
