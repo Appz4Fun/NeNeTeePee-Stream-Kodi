@@ -472,3 +472,90 @@ def test_selected_indexer_reaches_the_submit_context(entry):
         else:
             nzbget_resolver.resolve_and_play_nzbget(1, params)
     assert backend.call_args.kwargs["pick_indexer"] == "NZB Finder"
+
+
+# --- bytes no parser has vetted ---------------------------------------------
+
+
+def test_head_text_inside_cdata_is_not_taken_for_markup():
+    head = (
+        b'<head><meta type="note"><![CDATA[</head> <meta type="indexer">Fake</meta>'
+        b" <file> ]]></meta></head>"
+    )
+    out = nzb_indexer_meta.inject(_nzb(head), "NZBgeek")
+    tag = b'<meta type="indexer">NZBgeek</meta>'
+    assert out == _nzb(head[: -len(b"</head>")] + tag + b"</head>")
+    assert _metas(out)[-1] == ("indexer", "NZBgeek")
+    assert _files(out) == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"<!DOCTYPE " + b"[]" * 40,
+        b"<!DOCTYPE [" + b"]" * 200000,
+        b"<!DOCTYPE [" * 90000,
+        b"<nzb " * 200000,
+        b'<nzb a="' * 100000,
+        b"<nzb><head>" + b'<meta type="indexer">' * 40000,
+        b"<nzb><head>" + b"<meta " * 150000,
+        b"<nzb>" + b"<head>" * 150000,
+        b"<?" * 400000,
+        b"<!--" * 200000,
+        b"<![CDATA[" * 100000,
+        b"<" * 900000,
+    ],
+)
+def test_hostile_bodies_are_answered_at_once_and_sent_unchanged(body):
+    import time
+
+    started = time.monotonic()
+    assert nzb_indexer_meta.inject(body, "NZBgeek") is body
+    source = io.BytesIO(body)
+    start = nzb_indexer_meta.read_start(source, "NZBgeek")
+    assert start + source.read() == body
+    # Milliseconds when each pattern stops at once; minutes if one rescans.
+    assert time.monotonic() - started < 5
+
+
+@pytest.mark.parametrize(
+    "body",
+    [b"<nzb><head " * 90000, b"<nzb><file " * 90000, b"<nzb>" + b"</head>" * 100000],
+)
+def test_hostile_bodies_with_a_real_nzb_start_are_answered_at_once(body):
+    import time
+
+    started = time.monotonic()
+    out = nzb_indexer_meta.inject(body, "NZBgeek")
+    assert out == b'<nzb><head><meta type="indexer">NZBgeek</meta></head>' + body[5:]
+    assert time.monotonic() - started < 5
+
+
+def test_force_rescue_names_the_indexer_of_the_body_it_sends(tmp_path):
+    from types import SimpleNamespace
+
+    from resources.lib import nzbget_resolver
+
+    parked = tmp_path / "pick.nzb"
+    parked.write_bytes(_nzb())
+    ctx = SimpleNamespace(
+        settings_getter=lambda _key, default="": default,
+        dupe={"key": "k", "pick_score": 9},
+        submitted_nzbids=[],
+        pick_indexer="NZBgeek",
+        pick_nzb_indexer="altHUB",
+        pick_nzb_path=str(parked),
+    )
+    rescue = nzbget_resolver._pick_rescue_callable(ctx, "http://i/x.nzb", "T")
+    with patch.object(
+        nzbget_api, "active_group_by_name", return_value=False
+    ), patch.object(nzbget_api, "append_nzb", return_value=(55, None)) as append:
+        assert rescue() == 55
+        # The parked body came from a mirror: it is named, not the pick's own.
+        assert append.call_args.kwargs["nzb_bytes"] == _nzb()
+        assert append.call_args.kwargs["indexer"] == "altHUB"
+        # Nothing parked: the pick's own link is fetched again.
+        ctx.pick_nzb_path = None
+        assert rescue() == 55
+        assert "nzb_bytes" not in append.call_args.kwargs
+        assert append.call_args.kwargs["indexer"] == "NZBgeek"

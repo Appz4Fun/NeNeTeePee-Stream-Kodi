@@ -21,21 +21,30 @@ MAX_NAME_BYTES = 64
 _HEAD_WINDOW = 1024 * 1024
 _READ_SIZE = 64 * 1024
 
-_QUOTED = rb"""(?:[^>"']|"[^"]*"|'[^']*')*"""
+# These patterns read bytes no parser has vetted yet (an indexer's reply), up
+# to a megabyte of them, on a small box: each is written to give up or finish
+# at once instead of rescanning. An attribute run stops at the next "<", and
+# a comment, instruction, DOCTYPE or CDATA section that never closes is taken
+# to run to the end of the bytes.
+_QUOTED = rb"""(?:[^<>"']|"[^"]*"|'[^']*')*"""
 # Text that is not markup, blanked before the search so a tag written inside
-# a comment is never taken for the real one. A comment still open at the end
-# of the bytes read so far is blanked to that end.
+# a comment or CDATA section is never taken for the real one.
 _NOT_MARKUP = re.compile(
-    rb"<!--.*?(?:-->|\Z)|<\?.*?\?>|<!DOCTYPE(?:[^>\[]|\[.*?\])*>", re.DOTALL
+    rb"<!--.*?(?:-->|\Z)"
+    rb"|<\?.*?(?:\?>|\Z)"
+    rb"|<!\[CDATA\[.*?(?:\]\]>|\Z)"
+    rb"|<!DOCTYPE[^>\[]*(?:\[[^\]]*(?:\]|\Z)[^>\[]*)*(?:>|\Z)",
+    re.DOTALL,
 )
 _ELEMENT = re.compile(rb"<[A-Za-z_:]")
 _NZB = re.compile(rb"<nzb(?=[\s>/])" + _QUOTED + rb">")
 _FILE = re.compile(rb"<file(?=[\s>/])")
 _HEAD = re.compile(rb"<head(?=[\s>/])" + _QUOTED + rb">")
 _HEAD_END = re.compile(rb"</head\s*>")
-_META = re.compile(
-    rb"<meta(?=[\s>/])(" + _QUOTED + rb"?)(?:/>|>(.*?)</meta\s*>)", re.DOTALL
-)
+# A meta's text holds no element; its CDATA is blanked in the text searched.
+_META = re.compile(rb"<meta(?=[\s>/])(" + _QUOTED + rb"?)(?:/>|>([^<]*)</meta\s*>)")
+# What a meta's text is besides its words.
+_NOT_TEXT = re.compile(rb"<!--.*?-->|<!\[CDATA\[|\]\]>", re.DOTALL)
 _INDEXER_TYPE = re.compile(rb"""(?:^|\s)type\s*=\s*(["'])\s*indexer\s*\1""", re.I)
 
 
@@ -135,7 +144,7 @@ def _read_start(source, name):
 
 
 def _blank(data):
-    """``data`` with comments, instructions and the DOCTYPE spaced out."""
+    """``data`` with comments, instructions, CDATA and the DOCTYPE spaced out."""
     return _NOT_MARKUP.sub(lambda match: b" " * len(match.group()), data)
 
 
@@ -179,6 +188,9 @@ def _tagged(lead, name):
     if not end:
         return None
     for meta in _META.finditer(markup, head.end(), end.start()):
-        if _INDEXER_TYPE.search(meta.group(1)) and (meta.group(2) or b"").strip():
+        if not _INDEXER_TYPE.search(meta.group(1)) or meta.group(2) is None:
+            continue
+        # The text as written: a name inside CDATA is a name.
+        if _NOT_TEXT.sub(b"", lead[meta.start(2) : meta.end(2)]).strip():
             return None
     return lead[: end.start()] + tag + lead[end.start() :]
