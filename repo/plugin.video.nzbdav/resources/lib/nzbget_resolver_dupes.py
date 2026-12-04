@@ -18,6 +18,7 @@ import errno
 import threading
 
 import resources.lib.nzbget_resolver as _core  # noqa: F401  pylint: disable=unused-import
+from resources.lib import nzb_indexer_meta
 from resources.lib.nzbget_fleet_dedup import (  # noqa: F401
     PREFETCH_WINDOW,
     FleetDedup,
@@ -673,6 +674,7 @@ def _append_one_backup(nzb_url, backup, dupe_key, settings_getter, nzb_bytes=Non
             dupe_key=dupe_key,
             dupe_score=score,
             dupe_mode=dupe_mode,
+            indexer=nzb_indexer_meta.supplier(backup),
             **extra,
         )
     except Exception as exc:  # pylint: disable=broad-except
@@ -1020,6 +1022,9 @@ def _pick_rescue_callable(ctx, nzb_url, title, pick_nzbid=None):
             ctx, "pick_nzb_bytes", None
         )
         extra = {"nzb_bytes": body} if body else {}
+        # The parked body may have come from a mirror of the pick's listing;
+        # a fresh fetch of ``nzb_url`` asks the pick's own indexer.
+        indexer = getattr(ctx, "pick_nzb_indexer" if body else "pick_indexer", "")
         try:
             nzbid, error = _core.nzbget_api.append_nzb(
                 nzb_url,
@@ -1028,6 +1033,7 @@ def _pick_rescue_callable(ctx, nzb_url, title, pick_nzbid=None):
                 dupe_key=dupe.get("key") or "",
                 dupe_score=int(dupe.get("pick_score") or 0),
                 dupe_mode="FORCE",
+                indexer=indexer,
                 **extra,
             )
         except Exception as exc:  # pylint: disable=broad-except

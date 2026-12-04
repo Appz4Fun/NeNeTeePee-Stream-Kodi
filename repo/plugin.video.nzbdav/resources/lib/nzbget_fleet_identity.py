@@ -4,13 +4,23 @@
 
 import re
 
-_TAG = re.compile(r"^(.*) \[NZBDAV copy [0-9]+\](?:\.nzb)?$", re.DOTALL)
+from resources.lib import nzb_indexer_meta
+
+# "[<indexer> copy NN]", "[copy NN]" when the indexer is not known, and the
+# "[NZBDAV copy NN]" of jobs sent by an earlier version.
+_TAG = re.compile(r"^(.*) \[(?:[^\[\]]* )?copy [0-9]+\](?:\.nzb)?$", re.DOTALL)
 
 
 def member_filename(row, number):
-    """A distinct name even when several indexers report the identical title."""
-    return "{} [NZBDAV copy {:02d}].nzb".format(
-        row.get("title") or "submission", number
+    """A distinct name even when several indexers report the identical title.
+
+    The copy label names the indexer that supplied the NZB, so the server can
+    show where each copy came from: ``Title [NZBgeek copy 01].nzb``, or
+    ``Title [copy 01].nzb`` when the indexer is not known.
+    """
+    indexer = nzb_indexer_meta.supplier(row)
+    return "{} [{}copy {:02d}].nzb".format(
+        row.get("title") or "submission", indexer + " " if indexer else "", number
     )
 
 

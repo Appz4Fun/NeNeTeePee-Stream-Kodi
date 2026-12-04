@@ -254,6 +254,29 @@ downloaded and sent again (see the 24-hour note below). Another play of the
 same release isn't affected, and backups an earlier play left in NZBGet are
 never removed by this play's cancel.
 
+### The indexer each NZB came from
+
+NeNeTeePee-Stream-Kodi tells NZBGet which indexer supplied each NZB, by the
+name you gave that indexer in NZBHydra2, Prowlarr or the add-on's own indexer
+list. The name is sent three ways, so a server can read whichever it supports:
+
+- **In the job name of a bulk copy.** A copy is named
+  `Release.Name [NZBgeek copy 01].nzb`, or `Release.Name [copy 01].nzb` when
+  the indexer isn't known. The add-on removes the label again wherever it shows
+  or matches a release name.
+- **Inside the NZB.** The NZB's `<head>` gets a
+  `<meta type="indexer">NZBgeek</meta>` line. An NZB that already names its
+  indexer there is sent as it is, and an NZB with no `<head>` gets one.
+- **As a job parameter on an individual `append`.** The call carries an
+  `Indexer` post-processing parameter, which NZBGet hands to its scripts as
+  `NZBPR_Indexer`.
+
+Square brackets and control characters are removed from the name, runs of
+spaces become one space, and the name is cut to 64 bytes. When the indexer
+isn't known, nothing is added and the NZB is sent exactly as downloaded. When
+another listing of the same upload supplied the NZB because the first one's
+download failed, the name is that listing's indexer.
+
 ### What counts as the same release
 
 The picker groups NZB copies with the same rule. A result is a backup when it

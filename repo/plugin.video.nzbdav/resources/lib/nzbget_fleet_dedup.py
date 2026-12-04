@@ -51,6 +51,10 @@ from resources.lib import (
 )
 from resources.lib.http_util import pubdate_to_epoch, redact_text
 
+# Row key: the indexer whose listing supplied a cluster's NZB. Kept importable
+# from here for existing callers.
+from resources.lib.nzb_indexer_meta import SUPPLIED_BY  # noqa: F401
+
 # The one "same release" rule, shared with the picker's copy grouping; kept
 # importable from here for existing callers.
 same_release = release_match.same_release
@@ -821,10 +825,6 @@ def _remove_quietly(path):
             "NeNeTeePee-Stream-Kodi: NZBGet fleet spool cleanup: {}".format(exc),
             xbmc.LOGDEBUG,
         )
-
-
-# Row key: the indexer whose listing supplied a cluster's NZB (display only).
-SUPPLIED_BY = "_supplied_by"
 
 
 def _stopped(events):

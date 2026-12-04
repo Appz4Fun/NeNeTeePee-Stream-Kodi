@@ -30,7 +30,7 @@ import tempfile
 import time
 
 import resources.lib.nzbget_resolver as _core  # noqa: F401  pylint: disable=unused-import
-from resources.lib import nzbget_submit_ledger
+from resources.lib import nzb_indexer_meta, nzbget_submit_ledger
 from resources.lib.fallback_streams import _MAX_FALLBACKS
 from resources.lib.nzbget_fleet_dedup import FleetDedup, call_abortable, same_listing
 
@@ -81,6 +81,8 @@ def _submit_legacy_fleet(ctx, nzb_url, title, dupe_key, prepared=None):
         score=int(dupe.get("pick_score") or 0),
         _is_pick=True,
     )
+    if not pick.get("indexer"):
+        pick["indexer"] = getattr(ctx, "pick_indexer", "")
     if ctx.preexisting_successes is None:
         # NZBGet's history couldn't be read: no backups, and the pick's score
         # can't be lifted above an older same-key item. Same-key jobs seen in
@@ -194,6 +196,7 @@ def _submit_legacy_fleet(ctx, nzb_url, title, dupe_key, prepared=None):
     # cancel included. Only when no temp folder was writable is it kept in
     # memory, the only good copy.
     ctx.pick_nzb_path = pick.pop("_body_path", None)
+    ctx.pick_nzb_indexer = nzb_indexer_meta.supplier(pick)
     body = pick.pop("_body", None)
     if ctx.cancel_event.is_set():
         return None, None

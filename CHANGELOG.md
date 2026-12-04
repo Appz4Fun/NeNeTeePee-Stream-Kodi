@@ -69,6 +69,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **NZBGet is told which indexer each NZB came from.** A bulk copy is named
+  `Release.Name [NZBgeek copy 01].nzb` in place of `[NZBDAV copy 01]`
+  (`[copy 01]` when the indexer isn't known), the NZB's `<head>` gets a
+  `<meta type="indexer">` line unless it already names one, and an individual
+  `append` also carries an `Indexer` post-processing parameter
+  ([The indexer each NZB came from](https://appz4fun.github.io/NeNeTeePee-Stream-Kodi/features/nzbget-backend/#the-indexer-each-nzb-came-from)).
 - **Cancel or Back during an NZBGet download asks first.** A menu offers
   three choices: stop it and remove it and its files from NZBGet (what a press
   used to do), go back but keep it downloading in NZBGet, or keep watching
