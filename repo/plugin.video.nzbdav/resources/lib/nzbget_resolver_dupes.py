@@ -1089,13 +1089,20 @@ RESCUE_ABANDONED = object()
 
 
 def _rescue_snapshot_getter(settings_getter):
-    """A thread-safe getter over the NZBGet connection settings, read now."""
+    """A thread-safe getter over the NZBGet connection settings, read now.
+
+    Carries the chosen backend too, so an append on a worker thread still
+    knows whether the server is a stock NZBGet.
+    """
+    from resources.lib.playback_backend import backend_value
+
     url, user, password, category = _core.nzbget_api._get_settings(settings_getter)
     snapshot = {
         "nzbget_url": url,
         "nzbget_username": user,
         "nzbget_password": password,
         "nzbget_category": category,
+        "playback_backend": backend_value(settings_getter),
     }
     return lambda key, default="": snapshot.get(key, default)
 

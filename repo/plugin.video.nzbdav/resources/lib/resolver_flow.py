@@ -17,11 +17,13 @@ import resources.lib.resolver as _resolver  # noqa: F401  pylint: disable=unused
 
 
 def _nzbget_enabled(settings_getter=None):
-    """Return whether the dropdown (or an unmigrated legacy toggle) uses NZBGet.
+    """Return whether the dropdown (or an unmigrated legacy toggle) downloads.
 
-    Preserve injected settings readers for RunScript and resolver callers.
+    True for both download backends, RustyGet and stock NZBGet: they share the
+    NZBGet flow. Preserve injected settings readers for RunScript and resolver
+    callers.
     """
-    from resources.lib.playback_backend import get_backend
+    from resources.lib.playback_backend import get_backend, is_download_backend
 
     if settings_getter is None:
 
@@ -31,7 +33,7 @@ def _nzbget_enabled(settings_getter=None):
                 or default
             )
 
-    return get_backend(settings_getter) == "nzbget"
+    return is_download_backend(get_backend(settings_getter))
 
 
 def _scrub_bookmark_for_nzbget(params):

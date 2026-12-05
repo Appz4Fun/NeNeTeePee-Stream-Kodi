@@ -66,10 +66,13 @@ def test_tmdbhelper_episode_template_uses_show_tmdb_placeholder():
     "values,expected",
     [
         ({}, "nzbdav"),
-        ({"nzbget_enabled": "true"}, "nzbget"),
+        # The old NZBGet toggle and dropdown value 1 are RustyGet now.
+        ({"nzbget_enabled": "true"}, "rustyget"),
         ({"playback_backend": "0", "nzbget_enabled": "true"}, "nzbdav"),
-        ({"playback_backend": "1"}, "nzbget"),
+        ({"playback_backend": "1"}, "rustyget"),
         ({"playback_backend": "2"}, "streamnzb"),
+        ({"playback_backend": "3"}, "nzbget"),
+        ({"playback_backend": "3", "nzbget_enabled": "true"}, "nzbget"),
     ],
 )
 def test_backend_values(values, expected):
@@ -105,6 +108,10 @@ def test_migrate_legacy_once(legacy, expected):
         # NZBGet user who had fallback off: backups stay off via the cap.
         (
             {"playback_backend": "1", "fallback_streams_enabled": "false"},
+            [("nzbget_max_backups", "0"), ("nzbget_backup_switch_migrated", "true")],
+        ),
+        (
+            {"playback_backend": "3", "fallback_streams_enabled": "false"},
             [("nzbget_max_backups", "0"), ("nzbget_backup_switch_migrated", "true")],
         ),
         # Fallback on, or not NZBGet: nothing to carry over, only the flag.
@@ -165,6 +172,9 @@ def test_migrate_nzbget_backup_switch_retries_after_refused_write():
         ({"playback_backend": "2", "nzbget_enabled": "true"}, None),
         ({"nzbget_enabled": "true"}, -1),
         ({"playback_backend": "1", "fallback_streams_enabled": "false"}, -1),
+        ({"playback_backend": "3"}, -1),
+        ({"playback_backend": "3", "nzbget_max_backups": "2"}, 2),
+        ({"playback_backend": "3", "nzbget_max_backups": "0"}, None),
     ],
 )
 def test_nzbget_backup_gate_uses_dropdown(values, expected):
@@ -177,11 +187,12 @@ def test_settings_dropdown_and_masked_token():
     path = Path(__file__).parents[1] / "repo/plugin.video.nzbdav/resources/settings.xml"
     root = ET.parse(path).getroot()
     backend = root.find(".//setting[@id='playback_backend']")
-    assert [node.text for node in backend.findall("constraints/options/option")] == [
-        "0",
-        "1",
-        "2",
-    ]
+    # Listed as nzbdav, RustyGet, NZBGet, StreamNZB. RustyGet keeps value 1,
+    # which is what a saved NZBGet choice holds; stock NZBGet is the new 3.
+    assert [
+        (node.get("label"), node.text)
+        for node in backend.findall("constraints/options/option")
+    ] == [("30601", "0"), ("30801", "1"), ("30208", "3"), ("30602", "2")]
     assert backend.findtext("default") == "0"
     assert backend.find("control").get("type") == "list"
     assert root.find(".//setting[@id='nzbget_enabled']") is None
@@ -719,7 +730,9 @@ def test_diagnostic_slot_is_not_a_playable_release():
     assert [entry.name for entry in entries] == ["Actual release"]
 
 
-@pytest.mark.parametrize("backend,expected", [("0", False), ("1", True), ("2", False)])
+@pytest.mark.parametrize(
+    "backend,expected", [("0", False), ("1", True), ("2", False), ("3", True)]
+)
 def test_nzbget_delegation_respects_dropdown(backend, expected):
     from resources.lib.resolver_flow import _nzbget_enabled
 

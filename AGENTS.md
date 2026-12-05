@@ -35,7 +35,7 @@ These must stay true or Kodi playback, shutdown, or updates can break:
 - Handle-less failure cleanup closes open progress dialogs.
 - Handle-less failure cleanup also stops background fallback workers.
 - If a change deliberately revises that failure handling, update the tests to match.
-- The NZBGet backend supports both kinds of entry path.
+- The RustyGet and NZBGet backends support both kinds of entry path.
 - Kodi polling loops must use `xbmc.Monitor.waitForAbort()` instead of `time.sleep()` so Kodi can shut down cleanly.
 - Settings must be defined in `resources/settings.xml`.
 - Code that can run on a background thread reads settings through a `settings_getter`, or through `router._get_script_setting` when it has none. Concurrent `xbmcaddon.Addon().getSetting(...)` calls can crash Kodi, so use that API only on Kodi's own add-on thread.
@@ -104,7 +104,7 @@ Use `pr_agent_context.py` when starting a PR review or addressing comments from 
 - Direct Newznab indexers: `repo/plugin.video.nzbdav/resources/lib/direct_indexers.py`
 - Filtering and result ranking: `repo/plugin.video.nzbdav/resources/lib/filter.py`
 - Submit, poll, and resolve (nzbdav/InfiniDysk): `repo/plugin.video.nzbdav/resources/lib/resolver.py` and its `resolver_*.py` helpers
-- NZBGet backend: `repo/plugin.video.nzbdav/resources/lib/nzbget_resolver.py` and `nzbget_api.py`
+- RustyGet and NZBGet backends (one code path; `playback_backend.py` tells them apart): `repo/plugin.video.nzbdav/resources/lib/nzbget_resolver.py` and `nzbget_api.py`
 - WebDAV checks: `repo/plugin.video.nzbdav/resources/lib/webdav.py`
 - Local playback proxy: `repo/plugin.video.nzbdav/resources/lib/stream_proxy.py`
 - TMDBHelper player install: `repo/plugin.video.nzbdav/resources/lib/player_installer.py`
@@ -125,7 +125,7 @@ External services:
 
 - **NZBHydra2 / Prowlarr / direct Newznab indexers**: NZB search
 - **nzbdav or InfiniDysk** (default streaming backend): SABnzbd-compatible API for NZB submission plus WebDAV streaming
-- **NZBGet** (optional download-first backend): JSON-RPC (remote procedure call) API; the finished file is played from an SMB (Windows/Samba file sharing) share or a local/mounted folder
+- **RustyGet** or **NZBGet** (optional download-first backends): JSON-RPC (remote procedure call) API; the finished file is played from an SMB (Windows/Samba file sharing) share or a local/mounted folder. RustyGet gets every copy of a release in one `appendfleet` call. The NZBGet choice must use only upstream NZBGet methods (`append`, one NZB per call) and sends the NZB as downloaded
 - **This addon**: TMDBHelper -> search -> filter -> submit -> poll -> proxy -> Kodi playback
 
 Flow (TMDBHelper player, the default path):
@@ -140,7 +140,7 @@ TMDBHelper RunScript(addon.py,tmdb_play,...)
      resolver.py submits and polls
      -> webdav.py checks availability
      -> stream_proxy.py serves or remuxes the stream
-   NZBGet backend:
+   RustyGet or NZBGet backend:
      nzbget_resolver.py submits over JSON-RPC and waits for SUCCESS
      -> the finished file is played straight from the SMB or local completed folder (no WebDAV, no proxy)
 -> xbmc.Player().play(...) starts playback   (no plugin handle on this path)

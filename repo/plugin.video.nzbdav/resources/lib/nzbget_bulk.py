@@ -1,6 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 nzbdav contributors
-"""One deduplicated appendfleet submission; server owns ranking and failover."""
+"""One deduplicated appendfleet submission; server owns ranking and failover.
+
+``appendfleet`` is RustyGet's. The collection in front of it (look for a copy
+the server already has, download and deduplicate the NZBs) is shared: on the
+stock NZBGet backend, and on a server that refuses ``appendfleet``, the
+collected NZBs go out one upstream ``append`` call each (``_send_singly``).
+"""
 
 import base64
 import threading
@@ -272,9 +278,10 @@ def _member(row, handle, number):
 
 def _send(ctx, kept, state, candidates):
     """Build ordered payload off-thread, retain bodies for an explicit fallback."""
-    from resources.lib import nzbget_fleet_run as run
-
     key, getter, progress, dedup = state
+    if getattr(ctx, "stock_nzbget", False):
+        # Stock NZBGet has no appendfleet: don't ask, send one NZB per call.
+        return _send_singly(ctx, kept, key, (dedup, candidates))
     progress.update("send", 0, len(kept))
 
     def send():
@@ -297,11 +304,7 @@ def _send(ctx, kept, state, candidates):
             core._cancel_jobs_in_background(_live_ids(reply), getter)
         return None, None
     if nzbget_api.is_unknown_method(error):
-        ctx.bulk_fleet = False
-        pick = kept[0][0]
-        return run._submit_legacy_fleet(
-            ctx, pick["link"], pick["title"], key, prepared=(kept, dedup, candidates)
-        )
+        return _send_singly(ctx, kept, key, (dedup, candidates))
     if error or not reply:
         return None, error or "Invalid appendfleet response"
     ctx.bulk_reply = reply
@@ -319,19 +322,21 @@ def _send(ctx, kept, state, candidates):
             return (
                 None,
                 (
-                    "NZBGet reports this release already downloaded, "
+                    "RustyGet reports this release already downloaded, "
                     "but its completed file could not be found"
                 ),
             )
         messages = {
-            "ALL_DEAD": "NZBGet found no working copy",
-            "NO_USABLE_MEMBERS": "NZBGet could not read any NZB copy",
-            "NO_MEMBERS": "NZBGet received no NZB copies",
-            "KEY_BUSY": "NZBGet is still checking this release; try again shortly",
-            "SHUTDOWN": "NZBGet is stopping; try again after it restarts",
-            "NOT_QUEUED": "NZBGet could not queue a working copy",
+            "ALL_DEAD": "RustyGet found no working copy",
+            "NO_USABLE_MEMBERS": "RustyGet could not read any NZB copy",
+            "NO_MEMBERS": "RustyGet received no NZB copies",
+            "KEY_BUSY": "RustyGet is still checking this release; try again shortly",
+            "SHUTDOWN": "RustyGet is stopping; try again after it restarts",
+            "NOT_QUEUED": "RustyGet could not queue a working copy",
         }
-        return None, messages.get(reply.get("Reason"), "NZBGet queued no working copy")
+        return None, messages.get(
+            reply.get("Reason"), "RustyGet queued no working copy"
+        )
     live_ids = _live_ids(reply)
     ctx.submitted_nzbids.extend(live_ids)
     # A server omitting echoed member identity cannot safely leave anonymous
@@ -357,6 +362,22 @@ def _send(ctx, kept, state, candidates):
     # Rows are returned in health rank, not request order. Do not assign IDs
     # positionally to input titles or the submission ledger.
     return chosen, None
+
+
+def _send_singly(ctx, kept, key, state):
+    """Send the collected NZBs with one upstream ``append`` call each.
+
+    NZBGet's own duplicate handling (DupeKey and DupeScore) then downloads the
+    pick and parks the rest as backups; the add-on follows a failover itself.
+    """
+    from resources.lib import nzbget_fleet_run as run
+
+    dedup, candidates = state
+    ctx.bulk_fleet = False
+    pick = kept[0][0]
+    return run._submit_legacy_fleet(
+        ctx, pick["link"], pick["title"], key, prepared=(kept, dedup, candidates)
+    )
 
 
 def _already_completed(reply, key, getter):

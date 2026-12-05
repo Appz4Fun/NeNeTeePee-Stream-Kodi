@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 | Version | Released | What it's about |
 |---|---|---|
-| [Unreleased](#unreleased--main) | on `main` | NFO and MediaInfo viewer in the picker (Left or Right on a release), with `NFO` and `MEDIAINFO` tags on the rows; One row per upload in the picker: names with no group listed together, a cut-short or re-named listing takes its upload's tags, a picker open in about half the time; Search progress window between play and the picker, with per-indexer results and failures; episode searches list the requested episode only, and a daily show's requested night; normalized release names in the picker, HYBRID as its own attribute and colored tag, Dolby Digital Plus / Atmos / DTS:X read correctly, three audio ranking tiers, CiNEPHiLES and FraMeSToR pinned first in their resolution |
+| [Unreleased](#unreleased--main) | on `main` | RustyGet and NZBGet as separate Playback backend choices (the old NZBGet choice is RustyGet; the new one uses only the stock NZBGet API); NFO and MediaInfo viewer in the picker (Left or Right on a release), with `NFO` and `MEDIAINFO` tags on the rows; One row per upload in the picker: names with no group listed together, a cut-short or re-named listing takes its upload's tags, a picker open in about half the time; Search progress window between play and the picker, with per-indexer results and failures; episode searches list the requested episode only, and a daily show's requested night; normalized release names in the picker, HYBRID as its own attribute and colored tag, Dolby Digital Plus / Atmos / DTS:X read correctly, three audio ranking tiers, CiNEPHiLES and FraMeSToR pinned first in their resolution |
 | **[2.0.0-rc.1](#200-rc1--2026-11-09)** | 2026-11-09 | List compacted picker (one row per release), one same-release rule for the picker and NZBGet backups, more NZB copies rank first among relevance ties, release groups read in more names; playback failure dialog with file and mount diagnosis, one-tap share remount; backend-specific playback options under Playback backend; NZBGet backups independent of the nzbdav fallback switch; next episode after one ends, including season rollover |
 | **[2.0.0-beta.3](#200-beta3--2026-10-11)** | 2026-10-11 | Renamed NeNeTeePee-Stream-Kodi, StreamNZB backend and one Playback backend section, NZBGet duplicate backups in one request, complete media filters and resolution-then-HDR-then-REMUX ranking, picker show-all toggle, TMDbHelper scrobbling restored, EBML-aware MKV/WebM gap concealment, search cache in minutes shared with TMDBHelper plays |
 | **[2.0.0-beta.2](#200-beta2--2026-07-18)** | 2026-07-18 | Exact season-pack episode reuse, SMB readability gate before playback, results-dialog label scrolling, unified XML-safety parsing |
@@ -69,6 +69,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **RustyGet and NZBGet are separate Playback backend choices.** The choice
+  that was called **NZBGet** is now **RustyGet**, with the same behavior:
+  every copy of a release goes to the server in one `appendfleet` call and
+  the server starts the healthiest. A new **NZBGet** choice is for a stock
+  NZBGet or nzbget-ng server and uses only the upstream JSON-RPC API: one
+  `append` call per NZB, never `appendfleet`, with the NZB sent exactly as
+  downloaded and the indexer's name only in the `Indexer` post-processing
+  parameter. Backups still work through NZBGet's Smart Duplicates
+  ([Connect RustyGet or NZBGet](https://appz4fun.github.io/NeNeTeePee-Stream-Kodi/backends/nzbget/)).
+    - A saved **NZBGet** choice carries over as **RustyGet** with nothing to
+      change, and both choices share the server address, login, category and
+      completed folder.
+    - The server fields are now **Server URL**, **Server username**,
+      **Server password**, **Category** and **Test server connection**.
+    - With RustyGet chosen, **Test server connection** says when the server
+      is not RustyGet. Downloads still work on such a server, one NZB at a
+      time.
+    - Dialogs and notifications name the server you chose, for example
+      `Sending 9 NZBs to RustyGet...`.
 - **Back in the release list asks first, and can search a title again.** A
   menu offers three choices: quit, quit and drop the stored search for this
   title so the next open asks the indexers again, or cancel and stay in the

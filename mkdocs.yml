@@ -1,7 +1,7 @@
 site_name: NeNeTeePee-Stream-Kodi
 site_description: >-
   Stream Usenet movies and TV shows in Kodi through TMDBHelper, NZBHydra2 or
-  Prowlarr, and nzbdav / InfiniDysk, NZBGet or StreamNZB.
+  Prowlarr, and nzbdav / InfiniDysk, RustyGet, NZBGet or StreamNZB.
 site_url: https://appz4fun.github.io/NeNeTeePee-Stream-Kodi/
 site_author: Appz4Fun
 
@@ -101,7 +101,7 @@ nav:
   - Backend services:
       - Overview: backends/index.md
       - nzbdav / InfiniDysk: backends/nzbdav.md
-      - NZBGet: backends/nzbget.md
+      - RustyGet or NZBGet: backends/nzbget.md
       - StreamNZB: backends/streamnzb.md
   - Features:
       - Overview: features/index.md
@@ -111,7 +111,7 @@ nav:
       - NFO and MediaInfo viewer: features/nfo-viewer.md
       - Playback, remux, and seeking: features/playback-and-remux.md
       - Fallback streams: features/fallback-streams.md
-      - NZBGet playback: features/nzbget-backend.md
+      - RustyGet and NZBGet playback: features/nzbget-backend.md
       - StreamNZB playback: features/streamnzb-backend.md
   - Kodi settings guide:
       - Overview: settings/index.md

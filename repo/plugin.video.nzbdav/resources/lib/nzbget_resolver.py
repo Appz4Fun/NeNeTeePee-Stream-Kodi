@@ -26,6 +26,7 @@ from resources.lib import (
     nzbget_dialog,
     nzbget_progress,
     nzbget_submit_ledger,
+    playback_backend,
 )
 from resources.lib.download_ledger import record_download
 from resources.lib.http_util import notify as _notify
@@ -765,6 +766,8 @@ class _SubmitCtx:  # pylint: disable=too-few-public-methods
         self.interval = interval
         self.timeout = timeout
         self.settings_getter = None
+        # The stock NZBGet backend: upstream ``append`` only, no appendfleet.
+        self.stock_nzbget = False
         self.on_success = None
         self.on_failure = None
         # NZBGet Smart-Duplicates submission (#372): the picker-computed
@@ -1032,6 +1035,7 @@ def _build_submit_ctx(
     completed_base = nzbget_api.completed_base_dir(settings_getter=settings_getter)
     ctx = _SubmitCtx(smb_root, category, completed_base, dialog, interval, timeout)
     ctx.settings_getter = settings_getter
+    ctx.stock_nzbget = playback_backend.is_stock_nzbget(settings_getter)
     ctx.on_success = on_success
     ctx.on_failure = on_failure
     ctx.dupe = dupe

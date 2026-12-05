@@ -9,7 +9,7 @@ Beta 2.0.0-beta.3 and later use the Kodi menu name **NeNeTeePee-Stream-Kodi**. S
 
 Open the add-on settings at **Settings → Add-ons → My add-ons → Video add-ons →
 NeNeTeePee-Stream-Kodi → Configure**. Choose and configure your server on **Playback backend**.
-For nzbdav / InfiniDysk or NZBGet, configure a search provider on **Indexers**,
+For nzbdav / InfiniDysk, RustyGet or NZBGet, configure a search provider on **Indexers**,
 starting with NZBHydra2 at the top. Every setting is listed in
 the [settings reference](../reference/settings.md).
 
@@ -17,8 +17,9 @@ See [Backend services](../backends/index.md) for illustrated connection guides.
 
 ## Choose the playback backend
 
-Select **nzbdav / InfiniDysk**, **NZBGet**, or **StreamNZB** on the
-**Playback backend** tab. Existing NZBGet selections migrate automatically.
+Select **nzbdav / InfiniDysk**, **RustyGet**, **NZBGet**, or **StreamNZB** on the
+**Playback backend** tab. A choice saved as NZBGet before the two were split
+shows as RustyGet and works as before.
 For StreamNZB, enter its server/base URL and stream token, then use the existing
 TMDBHelper player. Follow [StreamNZB backend](../features/streamnzb-backend.md);
 you can skip the nzbdav, WebDAV, and local search-provider steps that follow.
@@ -61,7 +62,7 @@ server error.
 
 ## Enable a search provider
 
-For nzbdav and NZBGet, open **Indexers** and enable at least one provider.
+For nzbdav, RustyGet and NZBGet, open **Indexers** and enable at least one provider.
 NZBHydra2 is the first option. Turn on whichever you use and fill in its
 details. You can enable more than one; the add-on merges and de-duplicates the results.
 
@@ -138,23 +139,25 @@ key or a lookup fails, NeNeTeePee-Stream-Kodi falls back to the supplied ids or 
     keyboard and clipboard support (for example, Kore or Sybu): copy the key on
     your computer, then paste it into the Kodi field from the app.
 
-## Use NZBGet instead of nzbdav
+## Use RustyGet or NZBGet instead of nzbdav
 
 !!! info "Beta feature"
     Added in 2.0.0-beta.1, available on the [Beta channel](beta-channel.md).
 
-If you use NZBGet, its fields appear on **Playback backend**:
+If you use [RustyGet](https://github.com/Appz4Fun/RustyGet) or NZBGet, its fields appear on **Playback backend**:
 
-1. Select **NZBGet** in the **Playback backend** dropdown.
-2. Enter the **NZBGet URL**, **NZBGet Username**, **NZBGet Password**, and
-   **NZBGet Category**.
-3. Set **Completed Folder (SMB or Local Path)** to NZBGet's completed-downloads
+1. Select **RustyGet** or **NZBGet** in the **Playback backend** dropdown,
+   whichever your server is. [Connect RustyGet or NZBGet](../backends/nzbget.md)
+   shows how the two differ.
+2. Enter the **Server URL**, **Server username**, **Server password**, and
+   **Category**.
+3. Set **Completed Folder (SMB or Local Path)** to the server's completed-downloads
    folder as Kodi sees it. An
    [NFS hard mount](../features/nzbget-backend.md#recommended-mount-the-completed-folder-over-nfs)
    works better than `smb://`.
-4. Run **Test NZBGet Connection** and **Test Completed Folder**.
+4. Run **Test server connection** and **Test Completed Folder**.
 
-See [NZBGet backend](../features/nzbget-backend.md) for details.
+See [RustyGet and NZBGet backends](../features/nzbget-backend.md) for details.
 
 ## Next step
 

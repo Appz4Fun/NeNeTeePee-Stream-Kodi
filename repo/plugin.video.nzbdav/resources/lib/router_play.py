@@ -744,11 +744,11 @@ def _dupe_max_backups(getter):
             return str(getter(key, default) or default)
         return _router._get_addon_setting(addon, key, default)
 
-    from resources.lib.playback_backend import get_backend
+    from resources.lib.playback_backend import get_backend, is_download_backend
 
     # Only nzbget_max_backups gates the fleet: fallback_streams_enabled is the
     # nzbdav proxy's standby-stream switch and doesn't apply to NZBGet.
-    if get_backend(_read) != "nzbget":
+    if not is_download_backend(get_backend(_read)):
         return None
     max_backups = _parse_max_backups(_read("nzbget_max_backups", "-1"))
     return None if max_backups == 0 else max_backups

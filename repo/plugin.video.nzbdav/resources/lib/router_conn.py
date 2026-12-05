@@ -188,16 +188,28 @@ def _test_nzbdav_connection():
 
 
 def _test_nzbget_connection():
-    """Test NZBGet JSON-RPC reachability + auth via the version method."""
+    """Test the download server: reachable, signed in, and the chosen kind.
+
+    Both download backends answer the upstream ``version`` call. With RustyGet
+    chosen, a server that turns out to be a stock NZBGet still plays (one
+    ``append`` per NZB), so the test says to choose NZBGet rather than failing;
+    that takes a sentence or two, so it is a dialog and not a toast. A stock
+    NZBGet choice is never asked about anything outside its own API.
+    """
+    import xbmcgui
+
     import resources.lib.router as _router
     from resources.lib.http_util import notify
-    from resources.lib.nzbget_api import test_connection
+    from resources.lib.nzbget_api import supports_appendfleet, test_connection
+    from resources.lib.playback_backend import get_backend, get_setting
 
     ok, _error = test_connection()
-    if ok:
-        notify(_router._addon_name(), _router._string(30224), 3000)
-    else:
+    if not ok:
         notify(_router._addon_name(), _router._string(30225), 5000)
+    elif get_backend(get_setting) == "rustyget" and not supports_appendfleet():
+        xbmcgui.Dialog().ok(_router._addon_name(), _router._string(30802))
+    else:
+        notify(_router._addon_name(), _router._string(30224), 3000)
 
 
 def _test_nzbget_smb():

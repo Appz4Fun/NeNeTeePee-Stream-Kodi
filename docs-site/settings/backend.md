@@ -1,6 +1,6 @@
 # Playback backend
 
-Choose the service that resolves playback. The selected backend controls which connection fields and playback options Kodi shows. nzbdav / InfiniDysk submits NZBs through a SABnzbd-compatible API and streams over WebDAV. NZBGet downloads and unpacks the release before Kodi reads the completed file. StreamNZB searches on its server and returns an HTTP playback URL. Its playback bypasses the local proxy and local indexer clients. See the [backend setup guides](../backends/index.md) for connection examples.
+Choose the service that resolves playback. The selected backend controls which connection fields and playback options Kodi shows. nzbdav / InfiniDysk submits NZBs through a SABnzbd-compatible API and streams over WebDAV. RustyGet and NZBGet download and unpack the release before Kodi reads the completed file; [the two differ](../backends/nzbget.md) in how the copies of a release are sent to the server. StreamNZB searches on its server and returns an HTTP playback URL. Its playback bypasses the local proxy and local indexer clients. See the [backend setup guides](../backends/index.md) for connection examples.
 
 These options appear in the same tab, after the selected backend's connection fields. Kodi shows them without group headings, as one list. This page groups them by function.
 
@@ -14,7 +14,15 @@ With **nzbdav / InfiniDysk** selected, the list scrolls through the connection f
 
 ![Playback backend with nzbdav / InfiniDysk, view 3](../images/kodi/backend-nzbdav-03.png)
 
-With **NZBGet** selected, the stream resilience options follow the NZBGet connection fields:
+The dropdown lists four choices:
+
+![Playback backend choices](../images/kodi/backend-choices.png)
+
+With **RustyGet** selected, the server fields appear:
+
+![Playback backend with RustyGet](../images/kodi/backend-rustyget.png)
+
+With **NZBGet** selected, the same server fields appear, and the stream resilience options follow them:
 
 ![Playback backend with NZBGet, view 1](../images/kodi/backend-nzbget.png)
 
@@ -24,7 +32,7 @@ With **StreamNZB** selected, only the server URL and stream token appear:
 
 ![Playback backend with StreamNZB](../images/kodi/backend-streamnzb.png)
 
-Captured on the OrbStack Kodi VM from commit `5a50676`. Debug overlays are off, and credentials use example values. [Capture details](index.md#capture-details).
+Captured on the OrbStack Kodi VM from commit `5a50676`; the choices, RustyGet and NZBGet views were recaptured on December 5, 2026. Debug overlays are off, and credentials use example values. [Capture details](index.md#capture-details).
 
 ## Every option
 
@@ -32,7 +40,7 @@ Captured on the OrbStack Kodi VM from commit `5a50676`. Debug overlays are off, 
 
 | Option and setting ID | Default | What it does |
 | --- | --- | --- |
-| Playback backend[^source-playback_backend]<br>`playback_backend` | nzbdav / InfiniDysk | Choose the server that searches or resolves playback. Existing NZBGet selections are migrated automatically. Choices: 0 = nzbdav / InfiniDysk, 1 = NZBGet, 2 = StreamNZB. |
+| Playback backend[^source-playback_backend]<br>`playback_backend` | nzbdav / InfiniDysk | Choose the server that downloads or streams what you play. RustyGet is the choice that used to be called NZBGet, so a saved choice of `1` stays RustyGet with no change. Choose NZBGet for a stock NZBGet server. Choices: 0 = nzbdav / InfiniDysk, 1 = RustyGet, 3 = NZBGet, 2 = StreamNZB. |
 | StreamNZB server/base URL[^source-streamnzb_url]<br>`streamnzb_url` | Empty | Use an HTTP or HTTPS base URL reachable from Kodi. Localhost refers to the Kodi device. Visible when playback_backend = 2. |
 | StreamNZB stream token[^source-streamnzb_token]<br>`streamnzb_token` | Empty | Use a StreamNZB stream token from its Install page. This field is masked. Do not enter the dashboard administrator password. Kodi uses the token to authorize searches and playback URLs. Visible when playback_backend = 2. |
 | nzbdav URL[^source-nzbdav_url]<br>`nzbdav_url` | http://localhost:3000 | Base URL of your nzbdav server (SABnzbd-compatible API). Used to submit and poll downloads. Visible when playback_backend = 0. |
@@ -42,14 +50,14 @@ Captured on the OrbStack Kodi VM from commit `5a50676`. Debug overlays are off, 
 | Username[^source-webdav_username]<br>`webdav_username` | Empty | WebDAV username, from Settings > WebDAV in nzbdav. Visible when playback_backend = 0. |
 | Password[^source-webdav_password]<br>`webdav_password` | Empty | WebDAV password. The dialog masks the value; the profile settings file stores it. Visible when playback_backend = 0. |
 | Test WebDAV Connection[^source-action_test_webdav]<br>`action_test_webdav` | Button | Verify WebDAV is reachable with the current URL and credentials. Visible when playback_backend = 0. |
-| NZBGet URL[^source-nzbget_url]<br>`nzbget_url` | http://localhost:6789 | NZBGet control address, for example http://host:6789. Visible when playback_backend = 1. |
-| NZBGet Username[^source-nzbget_username]<br>`nzbget_username` | nzbget | NZBGet control username. Visible when playback_backend = 1. |
-| NZBGet Password[^source-nzbget_password]<br>`nzbget_password` | Empty | NZBGet control password. The dialog masks the value; the profile settings file stores it. Visible when playback_backend = 1. |
-| NZBGet Category[^source-nzbget_category]<br>`nzbget_category` | Empty | Category to submit downloads under. Also used to help locate the completed file. Visible when playback_backend = 1. |
-| Test NZBGet Connection[^source-action_test_nzbget]<br>`action_test_nzbget` | Button | Verify NZBGet is reachable with the current URL and credentials. Visible when playback_backend = 1. |
-| Completed Folder (SMB or Local Path)[^source-nzbget_smb_root]<br>`nzbget_smb_root` | Empty | smb:// URL or local/mounted path of NZBGet's completed-downloads base, used to play the finished file. Visible when playback_backend = 1. |
-| Test Completed Folder[^source-action_test_nzbget_smb]<br>`action_test_nzbget_smb` | Button | Verify the completed-downloads folder (SMB share or local path) is reachable. Visible when playback_backend = 1. |
-| Maximum duplicate backups<br>`nzbget_max_backups` | -1 | How many other NZBs of the same release NeNeTeePee-Stream-Kodi sends to NZBGet as duplicate backups. `-1` sends every same-release NZB it finds, `0` sends none (a plain single submit), and a positive number sends at most that many. Every backup costs one indexer download, which counts against indexer API and grab limits. See [Smart Duplicates failover](../features/nzbget-backend.md#smart-duplicates-failover). Visible when playback_backend = 1. |
+| Server URL[^source-nzbget_url]<br>`nzbget_url` | http://localhost:6789 | Control address of your RustyGet or NZBGet server, for example http://host:6789. Visible when playback_backend = 1 or 3. |
+| Server username[^source-nzbget_username]<br>`nzbget_username` | nzbget | The server's control username. Visible when playback_backend = 1 or 3. |
+| Server password[^source-nzbget_password]<br>`nzbget_password` | Empty | The server's control password. The dialog masks the value; the profile settings file stores it. Visible when playback_backend = 1 or 3. |
+| Category[^source-nzbget_category]<br>`nzbget_category` | Empty | Category to submit downloads under. Also used to help locate the completed file. Visible when playback_backend = 1 or 3. |
+| Test server connection[^source-action_test_nzbget]<br>`action_test_nzbget` | Button | Verify the server is reachable with the current URL and credentials. With RustyGet chosen, it also says when the server is not RustyGet. Visible when playback_backend = 1 or 3. |
+| Completed Folder (SMB or Local Path)[^source-nzbget_smb_root]<br>`nzbget_smb_root` | Empty | smb:// URL or local/mounted path of the server's completed-downloads base, used to play the finished file. Visible when playback_backend = 1 or 3. |
+| Test Completed Folder[^source-action_test_nzbget_smb]<br>`action_test_nzbget_smb` | Button | Verify the completed-downloads folder (SMB share or local path) is reachable. Visible when playback_backend = 1 or 3. |
+| Maximum duplicate backups<br>`nzbget_max_backups` | -1 | How many other NZBs of the same release NeNeTeePee-Stream-Kodi sends to the server as duplicate backups. `-1` sends every same-release NZB it finds, `0` sends none (a plain single submit), and a positive number sends at most that many. Every backup costs one indexer download, which counts against indexer API and grab limits. See [Smart Duplicates failover](../features/nzbget-backend.md#smart-duplicates-failover). Visible when playback_backend = 1 or 3. |
 
 ### Submit and queue (nzbdav / InfiniDysk)
 
@@ -60,19 +68,19 @@ These options appear only when **Playback backend** is nzbdav / InfiniDysk.
 | NZB submit timeout (seconds)[^source-submit_timeout]<br>`submit_timeout` | 300 | Max seconds to wait for nzbdav to accept the submitted NZB (it parses the NZB before replying). Clamped to 5-600. |
 | Clear download queue when starting a new download[^source-clear_queue_on_submit]<br>`clear_queue_on_submit` | Ask | Choose whether to clear other in-progress downloads before starting a new one. Never clears this title's own in-flight job or a completed copy you're about to reuse. Choices: 0 = Ask, 1 = Always clear, 2 = Never. |
 
-### Stream resilience (nzbdav / InfiniDysk and NZBGet)
+### Stream resilience (nzbdav / InfiniDysk, RustyGet and NZBGet)
 
-These options appear when **Playback backend** is nzbdav / InfiniDysk or NZBGet. They are hidden for StreamNZB because the background service's reconnect monitor doesn't watch StreamNZB playback.
+These options appear when **Playback backend** is nzbdav / InfiniDysk, RustyGet or NZBGet. They are hidden for StreamNZB because the background service's reconnect monitor doesn't watch StreamNZB playback.
 
 | Option and setting ID | Default | What it does |
 | --- | --- | --- |
-| Auto-retry on stream failure[^source-stream_auto_retry]<br>`stream_auto_retry` | On | Enable the local playback retry monitor. It retries failed playback from the recorded position when recovery information is available. The monitor runs for nzbdav / InfiniDysk and NZBGet playback; StreamNZB playback is not monitored. |
+| Auto-retry on stream failure[^source-stream_auto_retry]<br>`stream_auto_retry` | On | Enable the local playback retry monitor. It retries failed playback from the recorded position when recovery information is available. The monitor runs for nzbdav / InfiniDysk, RustyGet and NZBGet playback; StreamNZB playback is not monitored. |
 | Max retry attempts[^source-stream_max_retries]<br>`stream_max_retries` | 3 | Limit local playback retry attempts. Runtime values are clamped to 0–10. |
 | Retry delay (seconds)[^source-stream_retry_delay]<br>`stream_retry_delay` | 5 | Wait this many seconds before a local playback retry. Runtime values are clamped to 1–300. |
 
 ### Fallback streams (nzbdav / InfiniDysk)
 
-These options appear only when **Playback backend** is nzbdav / InfiniDysk. See [fallback streams](../features/fallback-streams.md). NZBGet duplicate backups are controlled only by **Maximum duplicate backups** in the NZBGet options in the preceding table.
+These options appear only when **Playback backend** is nzbdav / InfiniDysk. See [fallback streams](../features/fallback-streams.md). RustyGet and NZBGet duplicate backups are controlled only by **Maximum duplicate backups** in the server options in the preceding table.
 
 | Option and setting ID | Default | What it does |
 | --- | --- | --- |

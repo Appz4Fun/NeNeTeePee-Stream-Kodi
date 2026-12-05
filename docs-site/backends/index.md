@@ -14,10 +14,11 @@ Install and configure your server using its project documentation before you con
 | Backend | Playback | Search configuration | Setup guide |
 | --- | --- | --- | --- |
 | nzbdav / InfiniDysk | Streams through WebDAV and the local proxy. | Configure indexers in the add-on. | [Connect nzbdav or InfiniDysk](nzbdav.md) |
-| NZBGet | Downloads and processes the file before playback. | Configure indexers in the add-on. | [Connect NZBGet](nzbget.md) |
+| RustyGet | Downloads and processes the file before playback. Every copy of the release goes to the server in one request, and the server starts the healthiest. | Configure indexers in the add-on. | [Connect RustyGet or NZBGet](nzbget.md) |
+| NZBGet | Downloads and processes the file before playback, using only the stock NZBGet API: one NZB per request. | Configure indexers in the add-on. | [Connect RustyGet or NZBGet](nzbget.md) |
 | StreamNZB | Plays the HTTP stream supplied by the server. | Configure indexers on StreamNZB. | [Connect StreamNZB](streamnzb.md) |
 
-All three backends use the release picker with parsed filenames, local filters, and sorting. Recovery behavior depends on the backend. See the individual guides for details.
+All four backends use the release picker with parsed filenames, local filters, and sorting. Recovery behavior depends on the backend. See the individual guides for details.
 
 Use an address that Kodi can reach. On the Kodi device, `localhost` refers to that device.
 
@@ -30,11 +31,10 @@ Use each project's documentation to install and configure its service. The guide
 | [nzbdav](https://github.com/nzbdav-dev/nzbdav) | SABnzbd-compatible NZB submission and WebDAV streaming |
 | [InfiniDysk](https://www.infinidysk.com/) | An alternative service using the same Kodi nzbdav / InfiniDysk backend selection |
 | [StreamNZB](https://github.com/Gaisberg/streamnzb) | Server-managed search, archive streaming, and recovery |
+| [RustyGet](https://github.com/Appz4Fun/RustyGet) | Download and unpack before Kodi reads the completed file; takes every copy of a release in one request and picks the healthiest |
 | [NZBGet](https://github.com/nzbgetcom/nzbget) | Download and unpack before Kodi reads the completed file |
-| [xbmc4lyfe NZBGet fork and Debian builds](https://github.com/xbmc4lyfe/nzbget/tree/fork-ci) | Optional fork builds; consult the branch and its build artifacts |
-| [NZBGet duplicate-article recovery proposal, PR #850](https://github.com/nzbgetcom/nzbget/pull/850) | Source and review history for the fork's recovery work |
 
-The fork is optional. The Kodi NZBGet backend uses the configured server's JSON-RPC API and completed-folder path; selecting NZBGet does not install a fork or guarantee that its recovery features are present.
+The **RustyGet** choice was called **NZBGet** in earlier builds. A saved choice carries over as RustyGet with nothing to change. The **NZBGet** choice uses only the stock NZBGet JSON-RPC API, so it suits NZBGet, nzbget-ng and compatible servers. Selecting a backend in Kodi does not install or configure a server.
 
 [TMDBHelper](https://github.com/jurialmunkey/plugin.video.themoviedb.helper) is required for the documented title-browsing workflow. Connect it with the [player installation guide](../getting-started/tmdbhelper.md).
 

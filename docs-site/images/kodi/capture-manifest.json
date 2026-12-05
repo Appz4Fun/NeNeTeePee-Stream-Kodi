@@ -22,6 +22,12 @@
       "context": "addon-source"
     },
     {
+      "file": "backend-choices.png",
+      "sha256": "57cf5fc6c09e3a36a0d6efacb345fc37eaf8c2bc2b4f55d12bc47292543f2f5e",
+      "context": "addon-source",
+      "note": "recaptured 2026-12-05 from the pull request that split RustyGet and NZBGet"
+    },
+    {
       "file": "backend-nzbdav-02.png",
       "sha256": "a893c2730be7491fd024cfbd76061c5b66db4d74bc06fc5b73d8ccfd7433900a",
       "context": "addon-source"
@@ -38,13 +44,21 @@
     },
     {
       "file": "backend-nzbget-02.png",
-      "sha256": "7729081097ec4e850a4fc6278783102fbcf5a449faca437639ed99e484f9790e",
-      "context": "addon-source"
+      "sha256": "97d7466ea07bffcf51f84ce2991ed33226144be6bc6d93202bb673c731099f33",
+      "context": "addon-source",
+      "note": "recaptured 2026-12-05 from the pull request that split RustyGet and NZBGet"
     },
     {
       "file": "backend-nzbget.png",
-      "sha256": "45dd0ae42fa72761bde0039ee08db80563017eae361e3ec620534bfea3cc3e04",
-      "context": "addon-source"
+      "sha256": "f72b1a9317059eff5ac887c314b33896342eaa69e012df27dab44e9d6c68a5b1",
+      "context": "addon-source",
+      "note": "recaptured 2026-12-05 from the pull request that split RustyGet and NZBGet"
+    },
+    {
+      "file": "backend-rustyget.png",
+      "sha256": "89189f016d759f179c14eea87c521b3d6c27bc8f428f79b5a127170f051b0b35",
+      "context": "addon-source",
+      "note": "recaptured 2026-12-05 from the pull request that split RustyGet and NZBGet"
     },
     {
       "file": "backend-streamnzb.png",
