@@ -479,6 +479,28 @@ can tell are one upload before download, so a release it shows as 8 copies
 (11 listings) can send 6: 3 listings were never fetched and 2 NZBs turned
 out to be postings already kept. All 5 are counted here.
 
+A copy whose NZB could not be downloaded is named with its indexer and the
+error, so you can tell a failing indexer from one that refuses your account:
+
+```text
+Not sent: NZBgeek failed 1 (HTTP 502), 1 duplicate upload
+```
+
+| The line says | What happened |
+| --- | --- |
+| `NZBgeek refused 1` | The indexer answered 401, 403 or 429: a bad key, a used-up allowance or a rate limit. It is not asked again during this play. |
+| `NZBgeek failed 1 (HTTP 502)` | The indexer, or a proxy in front of it, answered with that HTTP error. |
+| `NZBgeek failed 1 (timed out)` | No answer came in time. |
+| `NZBgeek failed 1 (no connection)` | The indexer could not be reached. |
+| `NZBgeek failed 1 (not an NZB)` | The reply was not an NZB, for example a sign-in page. |
+| `1 could not be downloaded` | The copy was dropped with no indexer or error on record. |
+
+![The dialog names the indexers whose NZB download failed, with the error](../images/download-not-sent-failed.png)
+
+When an upload is listed on several indexers, the next listing is tried
+first. The copy is left out only when every listing fails, and the line names
+the first one that did. The Kodi log has one line per listing tried.
+
 While the NZBs are being downloaded, the first line counts uploads and says
 how many more listings are not being fetched:
 

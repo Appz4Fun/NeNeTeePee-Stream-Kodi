@@ -12,6 +12,10 @@ minute) the dialog says what is being sent and what was left out:
     abNZB, altHUB, Ninjacentral, Square Eyed, Zurg x2
     Not sent: Digital Carnage refused 1, 1 duplicate upload
 
+A copy whose NZB could not be downloaded is named with its indexer and the
+error ("Not sent: NZBgeek failed 1 (HTTP 502)"), so a failing indexer is not
+mistaken for one that refuses the account.
+
 While a copy downloads it shows these lines, as many as the dialog has room
 for (eight in the add-on's own dialog, four in Kodi's):
 
@@ -109,14 +113,17 @@ class FleetReport:
     Filled in by the collector (kept, dropped, duplicate) and read by the
     dialog text below. ``blocked`` is the play's set of indexers that refused
     an NZB (``FleetDedup.blocked_indexers``): a dropped copy from one of them
-    is reported as refused by that indexer, any other as not downloaded.
+    is reported as refused by that indexer, any other as not downloaded, by
+    indexer and error when the fetch noted them (``FETCH_FAILURE``).
     """
 
     def __init__(self, blocked=None):
         self.sent = []  # indexer name per kept copy, in the order kept
         self._rows = []  # the kept rows; each gets ``_nzbid`` once accepted
         self.refused = {}  # indexer name -> copies dropped after it refused
-        self.failed = 0  # copies dropped for any other reason
+        # Copies whose download failed: (indexer name, reason code) -> count.
+        self.failures = {}
+        self.failed = 0  # copies dropped with no indexer or error on record
         self.duplicates = 0  # copies that were the same posting as a kept one
         # Listings not downloaded at all: another indexer's listing of an
         # upload already in hand (same size, posted within two minutes).
@@ -181,6 +188,10 @@ class FleetReport:
         name = self._indexer(row)
         if name and name.lower() in self._blocked:
             self.refused[name] = self.refused.get(name, 0) + 1
+            return
+        failure = _fetch_failure(row)
+        if failure:
+            self.failures[failure] = self.failures.get(failure, 0) + 1
         else:
             self.failed += 1
 
@@ -188,6 +199,7 @@ class FleetReport:
         """How many copies were found but not kept."""
         return (
             sum(self.refused.values())
+            + sum(self.failures.values())
             + self.failed
             + self.duplicates
             + self.packs
@@ -203,6 +215,56 @@ _PARKED_STATUS = "DELETED/DUPE"
 
 # The indexer line stops adding names past this many characters.
 _INDEXER_LINE_WIDTH = 64
+
+# Row key: why a copy's NZB could not be downloaded, as ``(indexer name,
+# reason code)``. Set by the fetch (``nzbget_fleet_dedup``) on the copy's
+# first listing and read by ``FleetReport.dropped``.
+FETCH_FAILURE = "_fetch_failure"
+
+# Reason codes of a failed NZB download. An HTTP error is "http:<status>".
+REASON_TIMEOUT = "timeout"
+REASON_CONNECTION = "connection"
+REASON_NOT_NZB = "not_nzb"
+_FETCH_REASON_STRINGS = {
+    REASON_TIMEOUT: 30805,
+    REASON_CONNECTION: 30806,
+    REASON_NOT_NZB: 30807,
+}
+
+
+def http_reason(status):
+    """The reason code of an HTTP error reply, or "" for no real status."""
+    if (
+        isinstance(status, int)
+        and not isinstance(status, bool)
+        and 100 <= status <= 599
+    ):
+        return "http:{}".format(status)
+    return ""
+
+
+def fetch_reason_text(code):
+    """ "HTTP 502", "timed out", "no connection", "not an NZB", or ""."""
+    code = code if isinstance(code, str) else ""
+    if code.startswith("http:") and code[5:].isdigit():
+        return fmt(30804, code[5:])
+    string_id = _FETCH_REASON_STRINGS.get(code)
+    return string(string_id) if string_id else ""
+
+
+def _fetch_failure(row):
+    """``(indexer name, reason code)`` noted on a dropped copy, or None.
+
+    A row read back from a JSON cache carries the pair as a list, so both
+    shapes count; anything else is ignored.
+    """
+    noted = row.get(FETCH_FAILURE) if isinstance(row, dict) else None
+    if not isinstance(noted, (tuple, list)) or len(noted) != 2:
+        return None
+    name, code = noted
+    if not isinstance(name, str) or not name.strip():
+        return None
+    return name.strip(), code if isinstance(code, str) else ""
 
 
 def indexers_line(report, wide=False):
@@ -232,6 +294,10 @@ def indexers_line(report, wide=False):
 def not_sent_line(report, mirrors=True):
     """ "Not sent: Digital Carnage refused 1, 11 duplicate uploads", or "".
 
+    A copy whose download failed is named with its indexer and the error
+    ("NZBgeek failed 1 (HTTP 502)"); one with neither on record is counted as
+    "1 could not be downloaded".
+
     The duplicate count is every listing that was the same upload as a copy
     kept: the ones never downloaded (another indexer's listing of it, unless
     ``mirrors`` is False) and the ones downloaded and then found to be the
@@ -244,6 +310,7 @@ def not_sent_line(report, mirrors=True):
         fmt(30669, name, count)
         for name, count in sorted(report.refused.items(), key=lambda i: i[0].lower())
     ]
+    parts.extend(_failure_parts(report))
     if report.failed:
         parts.append(fmt(30670, report.failed))
     if duplicates:
@@ -253,6 +320,20 @@ def not_sent_line(report, mirrors=True):
     if report.strays:
         parts.append(_counted(report.strays, 30787, 30788))
     return fmt(30668, ", ".join(parts)) if parts else ""
+
+
+def _failure_parts(report):
+    """["NZBgeek failed 1 (HTTP 502)", ...] for the downloads that failed."""
+    failures = getattr(report, "failures", None) or {}
+    parts = []
+    for (name, code), count in sorted(
+        failures.items(), key=lambda item: (item[0][0].lower(), item[0][1])
+    ):
+        reason = fetch_reason_text(code)
+        parts.append(
+            fmt(30803, name, count, reason) if reason else fmt(30808, name, count)
+        )
+    return parts
 
 
 def collecting_message(report, done, total, wide=False):

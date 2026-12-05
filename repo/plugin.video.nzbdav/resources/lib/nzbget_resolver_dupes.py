@@ -18,8 +18,9 @@ import errno
 import threading
 
 import resources.lib.nzbget_resolver as _core  # noqa: F401  pylint: disable=unused-import
-from resources.lib import nzb_indexer_meta
+from resources.lib import nzb_indexer_meta, nzbget_progress
 from resources.lib.nzbget_fleet_dedup import (  # noqa: F401
+    NOT_FETCHED,
     PREFETCH_WINDOW,
     FleetDedup,
     NzbSpool,
@@ -206,8 +207,9 @@ def _fleet_fetcher(clusters, spool, cached_pick=None, blocked=None):
     disk (``posting_fingerprint_file``): one GET, no body in memory, capped at
     ``_FLEET_NZB_MAX_BYTES`` (its append loads it whole). Returns
     ``(path, fingerprint)``, or None for a response that isn't an NZB (its
-    file is removed). Without a spool folder
-    backups fall back to in-memory bytes, capped. The pick (a single fetch)
+    file is removed). Without a spool folder backups fall back to in-memory
+    bytes, capped; a backup skipped because one such body is still unconsumed
+    returns ``NOT_FETCHED`` (no request made). The pick (a single fetch)
     is always fetched into memory at the full ceiling, so a full temp disk
     can't fail it.
     """
@@ -233,7 +235,7 @@ def _fleet_fetcher(clusters, spool, cached_pick=None, blocked=None):
     def _in_memory(url):
         with memory_lock:
             if memory["pending"]:
-                return None
+                return NOT_FETCHED  # no request made: not the indexer's failure
             memory["pending"] += 1
         try:
             body = _core.nzbget_api.fetch_nzb_bytes(url, max_bytes=_FLEET_NZB_MAX_BYTES)
@@ -388,8 +390,8 @@ def _collect_unique(stream, state, cancel_event, need):
             # resolve thread (uncancelable, a second grab). Drop this backup.
             _core.xbmc.log(
                 "NeNeTeePee-Stream-Kodi: Dropped NZBGet duplicate backup '{}' "
-                "(its NZB could not be downloaded or stored)".format(
-                    candidate.get("title") or ""
+                "(its NZB could not be downloaded or stored{})".format(
+                    candidate.get("title") or "", _failure_note(candidate)
                 ),
                 _core.xbmc.LOGINFO,
             )
@@ -443,6 +445,27 @@ def _discard(spool, payload):
     """Delete a fetched-but-unwanted spool file (bytes need no cleanup)."""
     if isinstance(payload, str):
         spool.release(payload)
+
+
+# Reason codes of a failed NZB download, in the log's own (English) words.
+_LOG_REASONS = {
+    nzbget_progress.REASON_TIMEOUT: "timed out",
+    nzbget_progress.REASON_CONNECTION: "no connection",
+    nzbget_progress.REASON_NOT_NZB: "not an NZB",
+}
+
+
+def _failure_note(candidate):
+    """ ": NZBgeek, HTTP 502" for the log when the fetch noted why, or ""."""
+    noted = candidate.get(nzbget_progress.FETCH_FAILURE)
+    if not isinstance(noted, (tuple, list)) or len(noted) != 2:
+        return ""
+    name, code = (str(part or "") for part in noted)
+    if code.startswith("http:"):
+        code = "HTTP " + code[5:]
+    else:
+        code = _LOG_REASONS.get(code, "")
+    return ": {}".format(", ".join(part for part in (name, code) if part))
 
 
 def _keep_handle(spool, payload, is_pick):

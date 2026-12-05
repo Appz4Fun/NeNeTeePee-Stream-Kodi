@@ -2968,3 +2968,27 @@ msgstr ""
 msgctxt "#30802"
 msgid "Connected, but this server is not RustyGet. Downloads still work, sent one NZB at a time. To match the server, set Playback backend to NZBGet."
 msgstr ""
+
+msgctxt "#30803"
+msgid "{} failed {} ({})"
+msgstr ""
+
+msgctxt "#30804"
+msgid "HTTP {}"
+msgstr ""
+
+msgctxt "#30805"
+msgid "timed out"
+msgstr ""
+
+msgctxt "#30806"
+msgid "no connection"
+msgstr ""
+
+msgctxt "#30807"
+msgid "not an NZB"
+msgstr ""
+
+msgctxt "#30808"
+msgid "{} failed {}"
+msgstr ""
