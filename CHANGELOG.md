@@ -341,6 +341,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   known then of its releases' NFOs and MediaInfo; while that still holds, the
   rows read back are used as they are. The picker also shows the copy count
   the ranking used, counted once per release.
+- **A copy whose NZB could not be downloaded is named in the download
+  dialog.** The `Not sent` line says which indexer failed and how, for
+  example `NZBgeek failed 1 (HTTP 502)`, `(timed out)`, `(no connection)` or
+  `(not an NZB)`, where it used to say `1 could not be downloaded`. The log
+  line for a dropped copy names the indexer and the error too.
 - **A backup that is another post under the release's name is not sent.**
   Its files are not the pick's, it is 1.35 times off the pick's size, and its
   listed size is off the release's usual size while the pick's is not: a

@@ -257,6 +257,42 @@ def test_prefetch_reports_head_when_every_listing_fails():
     assert got == [({"link": "x"}, None, None)]
 
 
+def test_why_a_fetch_failed():
+    import socket
+    import urllib.error
+
+    from resources.lib.nzbget_fleet_dedup import _failure_reason
+
+    http_error = urllib.error.HTTPError("http://x", 502, "Bad Gateway", {}, None)
+    assert _failure_reason(http_error) == "http:502"
+    assert _failure_reason(socket.timeout("timed out")) == "timeout"
+    assert _failure_reason(TimeoutError()) == "timeout"
+    assert _failure_reason(urllib.error.URLError(socket.timeout())) == "timeout"
+    refused = urllib.error.URLError(ConnectionRefusedError(111, "refused"))
+    assert _failure_reason(refused) == "connection"
+    assert _failure_reason(ConnectionResetError()) == "connection"
+    assert _failure_reason(ValueError("NZB too large")) == ""
+
+
+def test_an_unnamed_listing_that_fails_leaves_no_note():
+    from resources.lib import nzbget_progress
+
+    cluster = [{"link": "x"}, {"link": "y", "indexer": "Geek"}]
+    head, payload, _fingerprint = list(prefetched_clusters([cluster], _raise))[0]
+    assert payload is None
+    assert head[nzbget_progress.FETCH_FAILURE][0] == "Geek"
+
+
+def test_a_note_from_an_earlier_round_is_cleared_on_a_new_try():
+    from resources.lib import nzbget_progress
+
+    row = {"link": "x", "indexer": "Geek"}
+    row[nzbget_progress.FETCH_FAILURE] = ("Geek", "timeout")
+    head, payload, _fingerprint = list(prefetched_clusters([[row]], _valid))[0]
+    assert payload
+    assert nzbget_progress.FETCH_FAILURE not in head
+
+
 class _HttpRefusal(OSError):
     """Stands in for ``urllib.error.HTTPError``: an OSError with a ``code``."""
 

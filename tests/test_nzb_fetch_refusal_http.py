@@ -32,6 +32,7 @@ _INDEXERS = {
     "square": (403, lambda _name: b"Forbidden"),
     "limited": (429, lambda _name: b"Too Many Requests"),
     "finder": (400, lambda _name: b"Bad Request"),
+    "gateway": (502, lambda _name: b"Bad Gateway"),
     "loginpage": (200, lambda _name: b"<html>please sign in</html>"),
 }
 
@@ -223,11 +224,12 @@ def test_the_collector_reports_what_it_kept_and_left_out(indexers, tmp_path):
     assert [row["indexer"] for row, _handle, _token in kept] == ["geek", "slug"]
     assert report.sent == ["geek", "slug"]
     assert report.refused == {"square": 2}
-    assert report.failed == 1
+    assert report.failures == {("finder", "http:400"): 1}
+    assert report.failed == 0
     assert report.duplicates == 1
     assert nzbget_progress.sending_message(report, len(kept)) == (
         "Sending 2 NZBs to NZBGet...[CR]geek, slug"
-        "[CR]Not sent: square refused 2, 1 could not be downloaded, "
+        "[CR]Not sent: square refused 2, finder failed 1 (HTTP 400), "
         "1 duplicate upload"
     )
     assert nzbget_progress.ready_toast(2, 100, report) == (
@@ -265,4 +267,82 @@ def test_a_copy_a_mirror_supplied_is_named_after_the_mirror(indexers, tmp_path):
     assert dedup.report.sent == ["geek", "slug"]
     assert nzbget_progress.sending_message(dedup.report, 2) == (
         "Sending 2 NZBs to NZBGet...[CR]geek, slug"
+    )
+
+
+def _collect_fleet(rows, tmp_path):
+    """The fleet's own collector over one-listing copies; the pick is first."""
+    import threading as _threading
+
+    importlib.import_module("resources.lib.nzbget_resolver")
+    from resources.lib.nzbget_resolver_dupes import _collect_unique, _fleet_fetcher
+
+    dedup = FleetDedup(spool_base=str(tmp_path))
+    spool = NzbSpool(str(tmp_path))
+    clusters = [row if isinstance(row, list) else [row] for row in rows]
+    fetch = _fleet_fetcher(clusters, spool, blocked=dedup.blocked_indexers)
+    tally = {"wanted": 50, "seen": 0, "total": len(clusters), "pick_pending": True}
+    stream = prefetched_clusters(clusters, fetch, window=1)
+    try:
+        kept = _collect_unique(
+            stream, (dedup, spool, tally, fetch), _threading.Event(), 50
+        )
+    finally:
+        stream.close()
+        spool.close()
+    return kept, dedup.report
+
+
+def test_a_failed_copy_is_named_with_its_indexer_and_the_error(indexers, tmp_path):
+    from resources.lib import nzbget_progress
+
+    rows = [
+        indexers("geek", "a", _is_pick=True),
+        indexers("gateway", "b", title="B"),  # HTTP 502
+        indexers("gateway", "c", title="C"),  # asked again: a 502 is no refusal
+        indexers("loginpage", "d", title="D"),  # status 200, but a web page
+    ]
+    with patch("resources.lib.nzbget_resolver.xbmc.log") as log:
+        kept, report = _collect_fleet(rows, tmp_path)
+    assert _Handler.requests == ["/geek/a", "/gateway/b", "/gateway/c", "/loginpage/d"]
+    assert [row["indexer"] for row, _handle, _token in kept] == ["geek"]
+    assert report.failures == {
+        ("gateway", "http:502"): 2,
+        ("loginpage", "not_nzb"): 1,
+    }
+    assert report.failed == 0
+    assert report.not_sent() == 3
+    assert nzbget_progress.sending_message(report, len(kept)) == (
+        "Sending 1 NZBs to NZBGet...[CR]geek"
+        "[CR]Not sent: gateway failed 2 (HTTP 502), "
+        "loginpage failed 1 (not an NZB)"
+    )
+    dropped = [
+        call.args[0].split("Dropped NZBGet duplicate backup ", 1)[1]
+        for call in log.call_args_list
+        if "Dropped NZBGet duplicate backup" in call.args[0]
+    ]
+    assert dropped == [
+        "'B' (its NZB could not be downloaded or stored: gateway, HTTP 502)",
+        "'C' (its NZB could not be downloaded or stored: gateway, HTTP 502)",
+        "'D' (its NZB could not be downloaded or stored: loginpage, not an NZB)",
+    ]
+
+
+def test_a_copy_another_listing_delivers_is_not_reported_as_failed(indexers, tmp_path):
+    from resources.lib import nzbget_progress
+
+    rows = [
+        indexers("geek", "a", _is_pick=True),
+        # One upload on two indexers: the first listing fails, the second delivers.
+        [indexers("gateway", "b"), indexers("slug", "b")],
+        # Every listing of this upload fails: the first failure is the one named.
+        [indexers("gateway", "c"), indexers("finder", "c")],
+    ]
+    kept, report = _collect_fleet(rows, tmp_path)
+    assert report.sent == ["geek", "slug"]
+    assert nzbget_progress.FETCH_FAILURE not in kept[1][0]
+    assert report.failures == {("gateway", "http:502"): 1}
+    assert nzbget_progress.not_sent_line(report) == (
+        "Not sent: gateway failed 1 (HTTP 502)"
     )

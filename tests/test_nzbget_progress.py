@@ -404,6 +404,84 @@ def test_a_dropped_copy_is_only_called_refused_when_its_indexer_refused():
     assert report.failed == 2
 
 
+def _failed_row(indexer, reason):
+    return {"indexer": indexer, nzbget_progress.FETCH_FAILURE: (indexer, reason)}
+
+
+@pytest.mark.parametrize(
+    "reason, line",
+    [
+        ("http:502", "Not sent: Geek failed 1 (HTTP 502)"),
+        ("timeout", "Not sent: Geek failed 1 (timed out)"),
+        ("connection", "Not sent: Geek failed 1 (no connection)"),
+        ("not_nzb", "Not sent: Geek failed 1 (not an NZB)"),
+        ("", "Not sent: Geek failed 1"),
+        ("something new", "Not sent: Geek failed 1"),
+        ("http:", "Not sent: Geek failed 1"),
+    ],
+)
+def test_a_failed_download_names_the_indexer_and_the_error(reason, line):
+    report = nzbget_progress.FleetReport()
+    report.dropped(_failed_row("Geek", reason))
+    assert report.failures == {("Geek", reason): 1}
+    assert report.failed == 0
+    assert report.not_sent() == 1
+    assert nzbget_progress.not_sent_line(report) == line
+
+
+def test_failed_downloads_are_counted_per_indexer_and_error():
+    report = nzbget_progress.FleetReport({"square eyed"})
+    report.kept({"indexer": "Zurg"})
+    report.dropped(_failed_row("slug", "http:502"))
+    report.dropped(_failed_row("Geek", "http:502"))
+    report.dropped(_failed_row("Geek", "http:502"))
+    report.dropped(_failed_row("Geek", "timeout"))
+    report.dropped({"indexer": "Square Eyed"})
+    report.dropped({"indexer": "Somewhere"})  # no error on record
+    report.duplicate()
+    assert nzbget_progress.not_sent_line(report) == (
+        "Not sent: Square Eyed refused 1, Geek failed 2 (HTTP 502), "
+        "Geek failed 1 (timed out), slug failed 1 (HTTP 502), "
+        "1 could not be downloaded, 1 duplicate upload"
+    )
+    assert report.not_sent() == 7
+    assert report.found() == 8
+
+
+def test_a_refusing_indexer_is_reported_as_refused_not_failed():
+    # The refusal that blocked the indexer is noted on the copy as well.
+    report = nzbget_progress.FleetReport({"square eyed"})
+    report.dropped(_failed_row("Square Eyed", "http:403"))
+    assert report.refused == {"Square Eyed": 1}
+    assert not report.failures
+
+
+@pytest.mark.parametrize(
+    "noted",
+    [None, "Geek", ("Geek",), ("", "http:502"), (None, "http:502"), (5, 5), {}],
+)
+def test_a_malformed_failure_note_counts_as_not_downloaded(noted):
+    report = nzbget_progress.FleetReport()
+    report.dropped({"indexer": "Geek", nzbget_progress.FETCH_FAILURE: noted})
+    assert not report.failures
+    assert report.failed == 1
+
+
+def test_a_failure_note_read_back_from_json_still_counts():
+    report = nzbget_progress.FleetReport()
+    report.dropped({"indexer": "Geek", nzbget_progress.FETCH_FAILURE: ["Geek", 7]})
+    assert report.failures == {("Geek", ""): 1}
+    assert nzbget_progress.not_sent_line(report) == "Not sent: Geek failed 1"
+
+
+@pytest.mark.parametrize(
+    "status, code",
+    [(502, "http:502"), (404, "http:404"), (None, ""), (True, ""), (0, ""), ("5", "")],
+)
+def test_the_reason_code_of_an_http_status(status, code):
+    assert nzbget_progress.http_reason(status) == code
+
+
 def _history_row(nzbid, kind=None, status="DELETED/DUPE"):
     parameters = [{"Name": "DupeAlive", "Value": "100"}]
     if kind:

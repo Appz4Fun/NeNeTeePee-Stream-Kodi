@@ -262,6 +262,12 @@ _FALLBACK_STRINGS = {
         "sent one NZB at a time. To match the server, set Playback backend "
         "to NZBGet."
     ),
+    30803: "{} failed {} ({})",
+    30804: "HTTP {}",
+    30805: "timed out",
+    30806: "no connection",
+    30807: "not an NZB",
+    30808: "{} failed {}",
     30696: "not downloading 1 duplicate",
     30697: "not downloading {} duplicates",
     30700: "{} copies ({} listings on {} indexers)",

@@ -35,6 +35,7 @@ import functools
 import io
 import os
 import shutil
+import socket
 import tempfile
 import threading
 import time
@@ -843,23 +844,30 @@ def _fetch_cluster(cluster, fetch, stop_events):
     path or NZB bytes; it and ``fingerprint`` are None when every listing
     failed. Stops between listings once any of ``stop_events`` fires.
     """
+    head = cluster[0]
+    # A note left by an earlier round's try of this copy is out of date.
+    head.pop(nzbget_progress.FETCH_FAILURE, None)
     for member in cluster:
         if _stopped(stop_events):
             break
         if _skip_blocked(fetch, member):
             continue
         result = _try_fetch(fetch, member)
-        if result is _FAILED:
+        if isinstance(result, _Failed):
+            _note_failure(head, member, result.reason)
             continue
         payload, fingerprint = _as_payload(result)
         _log_fetch(member, "ok" if fingerprint else "no usable NZB in the reply")
+        if not fingerprint:
+            _note_failure(head, member, nzbget_progress.REASON_NOT_NZB)
         if fingerprint:
             # The head keeps the slot; note which listing supplied the bytes,
             # so the dialog names the indexer that delivered, not one that
             # refused.
-            cluster[0][SUPPLIED_BY] = _indexer(member)
-            return cluster[0], payload, fingerprint
-    return cluster[0], None, None
+            head[SUPPLIED_BY] = _indexer(member)
+            head.pop(nzbget_progress.FETCH_FAILURE, None)
+            return head, payload, fingerprint
+    return head, None, None
 
 
 def _as_payload(result):
@@ -880,11 +888,48 @@ def _as_payload(result):
 # HTTP statuses that mean the indexer refuses this account for now (bad key,
 # download allowance used up, rate limit), not that one NZB is missing.
 _BLOCK_STATUSES = frozenset((401, 403, 429))
-_FAILED = object()
+
+
+class _Failed:  # pylint: disable=too-few-public-methods
+    """A listing's fetch that raised, with its reason code for the dialog."""
+
+    def __init__(self, reason=""):
+        self.reason = reason
+
+
+def _failure_reason(exc):
+    """Why a fetch raised, as a ``nzbget_progress`` reason code ("" unknown).
+
+    An HTTP error reply is "http:<status>". A timeout is told from any other
+    network error (``URLError`` wraps the socket's own error in ``reason``).
+    """
+    reason = nzbget_progress.http_reason(getattr(exc, "code", None))
+    if reason:
+        return reason
+    inner = getattr(exc, "reason", None)
+    for error in (exc, inner):
+        # socket.timeout is its own class before Python 3.10.
+        if isinstance(error, (socket.timeout, TimeoutError)):
+            return nzbget_progress.REASON_TIMEOUT
+    for error in (exc, inner):
+        if isinstance(error, OSError):
+            return nzbget_progress.REASON_CONNECTION
+    return ""
+
+
+def _note_failure(head, member, reason):
+    """Note on the copy's ``head`` which named listing failed first, and why.
+
+    Read by ``FleetReport.dropped`` when no listing of the copy delivers, so
+    the dialog names the indexer and the error.
+    """
+    name = _indexer(member)
+    if name and nzbget_progress.FETCH_FAILURE not in head:
+        head[nzbget_progress.FETCH_FAILURE] = (name, reason)
 
 
 def _try_fetch(fetch, member):
-    """One listing's fetch result, or ``_FAILED`` (logged) when it raises.
+    """One listing's fetch result, or a ``_Failed`` (logged) when it raises.
 
     A refusal (``_BLOCK_STATUSES``) is remembered on ``fetch`` -- in the set
     its play's ``FleetDedup`` shares with every fetcher of that play -- so the
@@ -903,7 +948,7 @@ def _try_fetch(fetch, member):
                 redact_text(str(exc)),
             ),
         )
-        return _FAILED
+        return _Failed(_failure_reason(exc))
 
 
 def _indexer(member):

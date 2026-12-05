@@ -18,7 +18,7 @@ import errno
 import threading
 
 import resources.lib.nzbget_resolver as _core  # noqa: F401  pylint: disable=unused-import
-from resources.lib import nzb_indexer_meta
+from resources.lib import nzb_indexer_meta, nzbget_progress
 from resources.lib.nzbget_fleet_dedup import (  # noqa: F401
     PREFETCH_WINDOW,
     FleetDedup,
@@ -388,8 +388,8 @@ def _collect_unique(stream, state, cancel_event, need):
             # resolve thread (uncancelable, a second grab). Drop this backup.
             _core.xbmc.log(
                 "NeNeTeePee-Stream-Kodi: Dropped NZBGet duplicate backup '{}' "
-                "(its NZB could not be downloaded or stored)".format(
-                    candidate.get("title") or ""
+                "(its NZB could not be downloaded or stored{})".format(
+                    candidate.get("title") or "", _failure_note(candidate)
                 ),
                 _core.xbmc.LOGINFO,
             )
@@ -443,6 +443,27 @@ def _discard(spool, payload):
     """Delete a fetched-but-unwanted spool file (bytes need no cleanup)."""
     if isinstance(payload, str):
         spool.release(payload)
+
+
+# Reason codes of a failed NZB download, in the log's own (English) words.
+_LOG_REASONS = {
+    nzbget_progress.REASON_TIMEOUT: "timed out",
+    nzbget_progress.REASON_CONNECTION: "no connection",
+    nzbget_progress.REASON_NOT_NZB: "not an NZB",
+}
+
+
+def _failure_note(candidate):
+    """ ": NZBgeek, HTTP 502" for the log when the fetch noted why, or ""."""
+    noted = candidate.get(nzbget_progress.FETCH_FAILURE)
+    if not isinstance(noted, (tuple, list)) or len(noted) != 2:
+        return ""
+    name, code = (str(part or "") for part in noted)
+    if code.startswith("http:"):
+        code = "HTTP " + code[5:]
+    else:
+        code = _LOG_REASONS.get(code, "")
+    return ": {}".format(", ".join(part for part in (name, code) if part))
 
 
 def _keep_handle(spool, payload, is_pick):
