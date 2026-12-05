@@ -794,6 +794,11 @@ class _SubmitCtx:  # pylint: disable=too-few-public-methods
         # only when no temp folder could take it.
         self.pick_nzb_path = None
         self.pick_nzb_bytes = None
+        # The display name of the indexer the pick was listed by (the picker
+        # row's), and of the one that supplied the parked NZB above (a mirror
+        # may have). Sent to NZBGet with the NZB; empty when not known.
+        self.pick_indexer = ""
+        self.pick_nzb_indexer = ""
         # ``(folder, "miss"|"unreadable")`` from the last completed-folder
         # lookup that found nothing playable; feeds the failure dialog
         # (nzbget_resolver_diag).
@@ -1232,6 +1237,7 @@ def _submit_pick(ctx, nzb_url, title, dupe_key):
         dupe_key=dupe_key,
         dupe_score=int(dupe.get("pick_score") or 0) if dupe_key else 0,
         dupe_mode="SCORE",
+        indexer=getattr(ctx, "pick_indexer", ""),
     )
 
 
@@ -1355,6 +1361,7 @@ def _run_nzbget_backend(  # pylint: disable=too-many-arguments
     *,
     season_pack_record=None,
     episode_context=None,
+    pick_indexer="",
 ):
     """Shared NZBGet flow: reuse completed files, else submit -> poll -> SMB.
 
@@ -1367,7 +1374,9 @@ def _run_nzbget_backend(  # pylint: disable=too-many-arguments
     supplies the exact season/episode requested by the router. ``completed_job``
     is the corroborated history match played directly (nothing submitted) when
     its ``dest_dir`` still holds a playable video over SMB. ``dupe`` is the
-    picker-computed NZBGet Smart-Duplicates submission (#372).
+    picker-computed NZBGet Smart-Duplicates submission (#372). ``pick_indexer``
+    is the display name of the indexer the selected result came from, sent to
+    NZBGet with its NZB.
     """
     dialog = None
     leave_job = False
@@ -1392,6 +1401,7 @@ def _run_nzbget_backend(  # pylint: disable=too-many-arguments
             dupe=dupe,
         )
         holder["ctx"] = ctx
+        ctx.pick_indexer = str(pick_indexer or "")
         ctx.episode_context = (
             dict(episode_context) if isinstance(episode_context, dict) else None
         )
@@ -1501,6 +1511,7 @@ def resolve_and_play_nzbget(
         dupe=_manifest_dupe_submission(nzb_url, title, params, settings_getter),
         season_pack_record=params.get("_season_pack"),
         episode_context=params.get("_episode_context"),
+        pick_indexer=params.get("_selected_indexer", ""),
     )
 
 
@@ -1558,4 +1569,5 @@ def play_nzbget(
         dupe=_manifest_dupe_submission(nzb_url, title, resolve_params, settings_getter),
         season_pack_record=resolve_params.get("_season_pack"),
         episode_context=resolve_params.get("_episode_context"),
+        pick_indexer=resolve_params.get("_selected_indexer", ""),
     )

@@ -14,6 +14,7 @@ import json
 import xbmc
 import xbmcaddon
 
+from resources.lib import nzb_indexer_meta
 from resources.lib.exact_job import ExactJobLookup
 from resources.lib.http_util import http_download as _http_download
 from resources.lib.http_util import http_get as _http_get
@@ -219,8 +220,14 @@ def download_nzb(nzb_url, dest_path, max_bytes=_MAX_NZB_BYTES):
     return _http_download(nzb_url, dest_path, timeout=_RPC_TIMEOUT, max_bytes=max_bytes)
 
 
-def _append_params(
-    nzb_name, nzb_bytes, category, dupe_key="", dupe_score=0, dupe_mode="SCORE"
+def _append_params(  # pylint: disable=too-many-arguments
+    nzb_name,
+    nzb_bytes,
+    category,
+    dupe_key="",
+    dupe_score=0,
+    dupe_mode="SCORE",
+    indexer="",
 ):
     """Build NZBGet's modern 11-arg ``append`` params list.
 
@@ -233,8 +240,13 @@ def _append_params(
     ``Invalid parameter (Parameters)`` (JSON-RPC code 2) and the NZB never
     enters the queue. AutoCategory=False keeps the explicit category passed in
     (the SMB completed-path mapping in nzbget_resolver depends on it rather
-    than NZBGet auto-reassigning one); PPParameters=[] = no extra
-    post-processing parameters.
+    than NZBGet auto-reassigning one).
+
+    ``indexer`` is the display name of the indexer that supplied the NZB. When
+    it is known the server is told twice: PPParameters carries one
+    ``["Indexer", name]`` pair, and the NZB's ``<head>`` gets a
+    ``<meta type="indexer">`` tag (``nzb_indexer_meta``). Unknown, PPParameters
+    is ``[]`` and the NZB is sent as fetched.
 
     ``dupe_key``/``dupe_score``/``dupe_mode`` implement NZBGet Smart Duplicates
     (#372, per nzbget.com/documentation/rss/#duplicates). Defaults ``""``/``0``/
@@ -243,6 +255,8 @@ def _append_params(
     (pick highest) so NZBGet downloads the highest score and parks the rest in
     history as backups, failing over on an unrepairable download.
     """
+    indexer = nzb_indexer_meta.clean_name(indexer)
+    nzb_bytes = nzb_indexer_meta.inject(nzb_bytes, indexer)
     content_b64 = base64.b64encode(nzb_bytes).decode("ascii")
     filename = "{}.nzb".format(nzb_name or "submission")
     return [
@@ -256,7 +270,7 @@ def _append_params(
         int(dupe_score or 0),
         (dupe_mode or "SCORE").upper(),
         False,
-        [],
+        [["Indexer", indexer]] if indexer else [],
     ]
 
 
@@ -268,6 +282,7 @@ def append_nzb(
     dupe_score=0,
     dupe_mode="SCORE",
     nzb_bytes=None,
+    indexer="",
 ):
     """Fetch the NZB and submit it to NZBGet via append.
 
@@ -275,6 +290,8 @@ def append_nzb(
     (None, message). ``dupe_key``/``dupe_score``/``dupe_mode`` drive NZBGet
     Smart Duplicates (#372); their defaults reproduce the pre-#372 single submit.
     ``nzb_bytes`` skips the fetch when the caller already holds the body.
+    ``indexer`` names the indexer that supplied the NZB (see
+    ``_append_params``); leave it empty when that is not known.
     """
     _base_url, _user, _password, category = _get_settings(settings_getter)
     try:
@@ -289,7 +306,7 @@ def append_nzb(
         )
         return None, _redact_text(str(exc))
     params = _append_params(
-        nzb_name, nzb_bytes, category, dupe_key, dupe_score, dupe_mode
+        nzb_name, nzb_bytes, category, dupe_key, dupe_score, dupe_mode, indexer
     )
     result, error = _rpc_call("append", params, settings_getter=settings_getter)
     if error is not None:

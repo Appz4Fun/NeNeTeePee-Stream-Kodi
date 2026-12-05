@@ -250,6 +250,68 @@ def test_unknown_method_fallback_reuses_deduplicated_manifests(bulk_env):
     _discard_parked_pick(ctx)
 
 
+def test_bulk_copies_are_named_after_their_indexers(bulk_env):
+    from resources.lib.nzbget_fleet_run import submit_fleet
+
+    ctx, fleet, _append, _fetch = bulk_env
+    ctx.dupe["pick"] = {"indexer": "NZBgeek"}
+    ctx.dupe["backups"] = [
+        {"link": "backup", "title": "T", "indexer": "NZB [Finder]"},
+        {"link": "other", "title": "T"},
+    ]
+    assert submit_fleet(ctx, "pick", "T", "k") == (42, None)
+    members = fleet.call_args.args[0]
+    assert [member["NZBFilename"] for member in members] == [
+        "T [NZBgeek copy 01].nzb",
+        "T [NZB Finder copy 02].nzb",
+        "T [copy 03].nzb",
+    ]
+    # Spooled members are tagged as they are streamed (nzbget_fleet_payload).
+    assert [member.get("Indexer") for member in members] == [
+        "NZBgeek",
+        "NZB Finder",
+        None,
+    ]
+    assert all("ContentPath" in member for member in members)
+
+
+def test_bulk_pick_without_a_listing_row_takes_the_selected_indexer(bulk_env):
+    from resources.lib.nzbget_fleet_run import submit_fleet
+
+    ctx, fleet, _append, _fetch = bulk_env
+    ctx.pick_indexer = "altHUB"
+    assert submit_fleet(ctx, "pick", "T", "k") == (42, None)
+    assert fleet.call_args.args[0][0]["NZBFilename"] == "T [altHUB copy 01].nzb"
+
+
+def test_unknown_method_fallback_appends_name_each_indexer(bulk_env):
+    from resources.lib.nzbget_fleet_run import submit_fleet
+
+    ctx, fleet, append, _fetch = bulk_env
+    ctx.dupe["pick"] = {"indexer": "NZBgeek"}
+    ctx.dupe["backups"] = [{"link": "backup", "title": "T", "indexer": "NZB Finder"}]
+    fleet.return_value = (
+        None,
+        nzbget_api.RpcError("Invalid method", {"code": 1, "message": "Invalid method"}),
+    )
+    with patch(
+        "resources.lib.nzbget_resolver._dupe_check_disabled", return_value=False
+    ), patch("resources.lib.nzbget_resolver._warn_if_healthcheck_pauses"), patch(
+        "resources.lib.nzbget_resolver._copy_vetoed_after_append", return_value=False
+    ):
+        assert submit_fleet(ctx, "pick", "T", "k") == (42, None)
+    assert [call.kwargs["indexer"] for call in append.call_args_list] == [
+        "NZBgeek",
+        "NZB Finder",
+    ]
+    # Plain appends keep the release's own name: no copy label.
+    assert [call.args[1] for call in append.call_args_list] == ["T", "T"]
+    assert ctx.pick_nzb_indexer == "NZBgeek"
+    from resources.lib.nzbget_resolver import _discard_parked_pick
+
+    _discard_parked_pick(ctx)
+
+
 @pytest.mark.parametrize("state", ["SUCCESS/ALL", "DOWNLOADING"])
 def test_existing_release_is_reused_without_grabs_or_submissions(bulk_env, state):
     from resources.lib.nzbget_fleet_run import submit_fleet

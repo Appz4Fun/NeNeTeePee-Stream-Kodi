@@ -6,7 +6,12 @@ import base64
 import threading
 import time
 
-from resources.lib import nzbget_api, nzbget_progress, nzbget_submit_ledger
+from resources.lib import (
+    nzb_indexer_meta,
+    nzbget_api,
+    nzbget_progress,
+    nzbget_submit_ledger,
+)
 from resources.lib.nzbget_fleet_dedup import (
     FleetDedup,
     NzbSpool,
@@ -76,6 +81,8 @@ def submit_bulk(ctx, nzb_url, title, dupe_key):
         ctx.fleet_pick_nzbid = existing
         return existing, None
     pick = dict(dupe.get("pick") or {}, link=nzb_url, title=title, _is_pick=True)
+    if not pick.get("indexer"):
+        pick["indexer"] = getattr(ctx, "pick_indexer", "")
     # Discover the loader only after dedup proves the leading rows leave room.
     candidates = [pick] + run._fleet_backups(
         dupe, progress, include_loader=False, ranked=False
@@ -245,6 +252,24 @@ def _collect_rows(rows, count, state):
         stream.close()
 
 
+def _member(row, handle, number):
+    """One appendfleet member: its copy name and its NZB, naming the indexer.
+
+    A spooled NZB is sent from its file, the indexer tag added as it is
+    streamed (``nzbget_fleet_payload``); one held in memory gets it here.
+    """
+    indexer = nzb_indexer_meta.supplier(row)
+    member = {"NZBFilename": member_filename(row, number)}
+    if isinstance(handle, str):
+        member["ContentPath"] = handle
+        if indexer:
+            member["Indexer"] = indexer
+    else:
+        body = nzb_indexer_meta.inject(NzbSpool.load(handle), indexer)
+        member["Content"] = base64.b64encode(body).decode("ascii")
+    return member
+
+
 def _send(ctx, kept, state, candidates):
     """Build ordered payload off-thread, retain bodies for an explicit fallback."""
     from resources.lib import nzbget_fleet_run as run
@@ -254,18 +279,7 @@ def _send(ctx, kept, state, candidates):
 
     def send():
         members = [
-            {
-                "NZBFilename": member_filename(row, number),
-                **(
-                    {"ContentPath": handle}
-                    if isinstance(handle, str)
-                    else {
-                        "Content": base64.b64encode(NzbSpool.load(handle)).decode(
-                            "ascii"
-                        )
-                    }
-                ),
-            }
+            _member(row, handle, number)
             for number, (row, handle, _token) in enumerate(kept, 1)
         ]
         if ctx.cancel_event.is_set():

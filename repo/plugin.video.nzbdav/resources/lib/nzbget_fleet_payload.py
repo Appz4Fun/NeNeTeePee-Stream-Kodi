@@ -8,6 +8,8 @@ import json
 import os
 import tempfile
 
+from resources.lib import nzb_indexer_meta
+
 
 @contextlib.contextmanager
 def fleet_payload(header, members):
@@ -30,13 +32,20 @@ def fleet_payload(header, members):
 
 
 def _write_content(out, member):
-    """48 KiB chunks are divisible by three, so base64 padding appears only last."""
+    """Base64 in pieces divisible by three, so padding appears only last."""
     path = member.get("ContentPath")
     if path is None:
         out.write(json.dumps(member.get("Content", member.get("URL"))).encode("utf-8"))
         return
     out.write(b'"')
     with open(path, "rb") as source:
+        # The start of the NZB with its indexer tag added (empty when the
+        # member names no indexer); the spool file itself is left as fetched.
+        carry = nzb_indexer_meta.read_start(source, member.get("Indexer"))
         for chunk in iter(lambda: source.read(48 * 1024), b""):
-            out.write(base64.b64encode(chunk))
+            data = carry + chunk if carry else chunk
+            whole = len(data) - len(data) % 3
+            out.write(base64.b64encode(data[:whole]))
+            carry = data[whole:]
+        out.write(base64.b64encode(carry))
     out.write(b'"')
