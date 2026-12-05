@@ -140,14 +140,31 @@ def test_backend_and_indexer_panels(settings_root):
     for setting_id, value in (
         ("nzbdav_url", "0"),
         ("webdav_url", "0"),
-        ("nzbget_url", "1"),
-        ("nzbget_smb_root", "1"),
         ("streamnzb_url", "2"),
         ("streamnzb_token", "2"),
     ):
         setting = _setting_by_id(backend, setting_id)
         assert setting is not None
         assert _dependency_for(setting, "visible", "playback_backend").text == value
+        assert _setting_by_id(indexers, setting_id) is None
+    # RustyGet (1) and stock NZBGet (3) share the server settings.
+    for setting_id in (
+        "nzbget_url",
+        "nzbget_username",
+        "nzbget_password",
+        "nzbget_category",
+        "action_test_nzbget",
+        "nzbget_smb_root",
+        "action_test_nzbget_smb",
+        "nzbget_max_backups",
+    ):
+        setting = _setting_by_id(backend, setting_id)
+        assert setting is not None, setting_id
+        conditions = setting.findall("./dependencies/dependency[@type='visible']/or/*")
+        assert [(c.tag, c.get("setting"), c.text) for c in conditions] == [
+            ("condition", "playback_backend", "1"),
+            ("condition", "playback_backend", "3"),
+        ], setting_id
         assert _setting_by_id(indexers, setting_id) is None
     assert _index_of_setting(backend, lambda s: s.get("id") == "nzbdav_url") < (
         _index_of_setting(backend, lambda s: s.get("id") == "webdav_url")

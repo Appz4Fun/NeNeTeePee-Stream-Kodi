@@ -1,4 +1,4 @@
-# NZBGet backend
+# RustyGet and NZBGet backends
 
 !!! note "Availability"
     The unified **Playback backend** section and StreamNZB support ship in
@@ -6,39 +6,59 @@
     nzbdav and WebDAV under **Connection** and supports nzbdav only.
 
 By default, NeNeTeePee-Stream-Kodi downloads and streams through nzbdav. It can use
-**NZBGet** as the backend instead. In that mode it submits the NZB to NZBGet
-and waits for NZBGet to download and post-process it. It then plays the
+[**RustyGet**](https://github.com/Appz4Fun/RustyGet) or **NZBGet** as the backend instead. In that mode it submits the NZB to the server
+and waits for the server to download and post-process it. It then plays the
 finished file from an SMB share or a local/mounted path.
+
+## RustyGet or NZBGet
+
+**Playback backend** has one choice for each server. Both share the same
+settings and everything on this page, apart from how the copies of a release
+reach the server:
+
+| | RustyGet | NZBGet |
+|---|---|---|
+| Copies of a release | One `appendfleet` call; the server tests them and starts the healthiest | One `append` call per NZB; your pick downloads and the others wait as [Smart Duplicates](#smart-duplicates-failover) backups |
+| Indexer name | Job name, a tag inside the NZB, and a job parameter | Job parameter only; the NZB is sent as downloaded |
+| Server API | Upstream NZBGet methods plus `appendfleet` | Upstream NZBGet methods only |
+
+The RustyGet choice was called NZBGet in earlier builds, so a saved choice is
+RustyGet now and behaves as before. Choose NZBGet for a stock NZBGet or
+nzbget-ng server. [Connect RustyGet or NZBGet](../backends/nzbget.md) has
+screenshots and a chart of the two paths.
+
+Where the rest of this page says NZBGet, it means the server you chose. The
+add-on's own dialogs name RustyGet when that is the choice.
 
 !!! info "Beta feature"
     The NZBGet backend was added in 2.0.0-beta.1 and is available on the
     [Beta channel](../getting-started/beta-channel.md). Stable 1.2.3 supports
     nzbdav only.
 
-!!! warning "NZBGet mode replaces the streaming pipeline"
-    In NZBGet mode, the nzbdav-specific features don't apply: live WebDAV
+!!! warning "This mode replaces the streaming pipeline"
+    With RustyGet or NZBGet chosen, the nzbdav-specific features don't apply: live WebDAV
     streaming, the local stream proxy tiers, and mid-playback stream
     switching. NZBGet downloads and post-processes the whole file first. You
-    then play it from the completed folder. Use this mode only if NZBGet is
+    then play it from the completed folder. Use this mode only if RustyGet or NZBGet is
     your download client.
     [Smart Duplicates failover](#smart-duplicates-failover) protects you
     against broken downloads instead.
 
 ## Enable and configure
 
-Select **NZBGet** on **Playback backend**. Its connection and completed-folder
-settings appear below the dropdown:
+Select **RustyGet** or **NZBGet** on **Playback backend**. The connection and completed-folder
+settings appear below the dropdown, and both choices share them:
 
 | Setting | Default | What to enter |
 |---------|---------|---------------|
-| **Playback backend → NZBGet** | nzbdav / InfiniDysk | Select NZBGet to switch to NZBGet mode. |
-| **NZBGet URL** | `http://localhost:6789` | Your NZBGet address. |
-| **NZBGet Username** | `nzbget` | NZBGet control username. |
-| **NZBGet Password** | *(empty)* | NZBGet control password. |
-| **NZBGet Category** | *(empty)* | The category to submit under. NeNeTeePee-Stream-Kodi also uses it to find the completed file when it can't read NZBGet's own `DestDir`. |
+| **Playback backend → RustyGet** or **NZBGet** | nzbdav / InfiniDysk | Select the one your server is. |
+| **Server URL** | `http://localhost:6789` | Your server's control address. |
+| **Server username** | `nzbget` | The server's control username. |
+| **Server password** | *(empty)* | The server's control password. |
+| **Category** | *(empty)* | The category to submit under. NeNeTeePee-Stream-Kodi also uses it to find the completed file when it can't read NZBGet's own `DestDir`. |
 | **Completed Folder (SMB or Local Path)** | *(empty)* | NZBGet's completed-downloads base as Kodi sees it. This can be an SMB URL, for example `smb://server/downloads/completed`, or a local/mounted path such as an NFS mount, for example `/storage/nzbget/downloads`. An NFS hard mount is [recommended](#recommended-mount-the-completed-folder-over-nfs). |
 
-Use **Test NZBGet Connection** to check the control API. Use **Test Completed
+Use **Test server connection** to check the control API. With RustyGet chosen, the test also says when the server is not RustyGet. Use **Test Completed
 Folder** to check that Kodi can reach the completed folder. Playback fails with
 "NZBGet not configured" if the URL or the completed folder is empty.
 
@@ -48,12 +68,7 @@ NZBGet. **Download timeout (seconds)** defaults to 3600 and is clamped to
 60–86400. If the timeout runs out, NeNeTeePee-Stream-Kodi reports "Download timed out" and
 leaves the job running in NZBGet, so it can finish for a later play.
 
-<!--
-Screenshot placeholder: capture Playback backend with NZBGet selected,
-connection fields, and the two test actions.
-To add: save it as docs-site/images/nzbget-settings.png, then replace this
-comment with:  ![NZBGet settings](../images/nzbget-settings.png)
--->
+![Playback backend with RustyGet selected](../images/kodi/backend-rustyget.png)
 
 ## Recommended: mount the completed folder over NFS
 
@@ -204,8 +219,11 @@ The NZBGet backend downloads the whole release before playback, so it can't
 switch streams live. It relies on NZBGet's own
 [Smart Duplicates](https://nzbget.com/documentation/rss/#duplicates) instead.
 When you pick a release with **Maximum duplicate backups** set to anything
-other than `0`, NeNeTeePee-Stream-Kodi gathers NZBs of the **same release**, removes duplicate
-listings and Usenet postings, and submits up to **50 unique members** in one
+other than `0`, NeNeTeePee-Stream-Kodi gathers NZBs of the **same release** and removes duplicate
+listings and Usenet postings. What happens next depends on the backend. With
+**NZBGet** chosen, each kept NZB goes to the server in its own `append` call,
+as described under [NZBGet: one NZB per call](#nzbget-one-nzb-per-call). With
+**RustyGet** chosen, it submits up to **50 unique members** in one
 `appendfleet` JSON-RPC call. The default backup setting (`-1`) fills this fleet;
 a positive value limits the number of backups, with 49 backups plus your pick
 as the protocol maximum. Additional candidates are not submitted after that
@@ -239,10 +257,22 @@ ranking. History views show the original release name. Recorded backup
 identities support replay without new indexer grabs. A server that omits
 member identity has its anonymous backups removed on cancellation.
 
-Older NZBGet servers that return an unknown-method error (including
-`Invalid procedure`) receive the existing individual `append` calls, using
-shared duplicate keys and descending scores. Only this legacy path can use the
-existing one-shot FORCE rescue. Authentication, timeout, or other errors do not
+### NZBGet: one NZB per call
+
+With **NZBGet** chosen, the add-on never calls `appendfleet`. It sends the
+same deduplicated copies with the upstream `append` method, one NZB per call:
+your pick first, then each backup, all under the release's duplicate key with
+descending duplicate scores. NZBGet downloads your pick, parks the backups in
+its history as duplicates, and promotes the next one when a download fails.
+Job names carry no copy label and the NZB is sent exactly as downloaded. Only
+this path can use the existing one-shot FORCE rescue.
+
+![Download dialog with NZBGet chosen](../images/download-nzbget.gif)
+
+With **RustyGet** chosen, a server that returns an unknown-method error
+(including `Invalid procedure`) for `appendfleet` gets the same individual
+`append` calls, so a stock server left on the RustyGet choice still downloads.
+Authentication, timeout, or other errors do not
 trigger individual appends because a bulk submission may already have succeeded.
 
 If you cancel the play and choose to stop the download (see
@@ -256,9 +286,12 @@ never removed by this play's cancel.
 
 ### The indexer each NZB came from
 
-NeNeTeePee-Stream-Kodi tells NZBGet which indexer supplied each NZB, by the
+NeNeTeePee-Stream-Kodi tells the server which indexer supplied each NZB, by the
 name you gave that indexer in NZBHydra2, Prowlarr or the add-on's own indexer
-list. The name is sent three ways, so a server can read whichever it supports:
+list. With **RustyGet** chosen the name is sent three ways, so a server can
+read whichever it supports. With **NZBGet** chosen only the last of the three
+is used, because it is the one the upstream API has; the job name and the NZB
+are left as they are:
 
 - **In the job name of a bulk copy.** A copy is named
   `Release.Name [NZBgeek copy 01].nzb`, or `Release.Name [copy 01].nzb` when
@@ -558,8 +591,10 @@ NZBGet starts downloading:
    An indexer that refuses an NZB (HTTP 401, 403 or 429) is skipped for the
    rest of that play, apart from your pick. With debug logging on, the log
    names the indexer and the result of every NZB fetch.
-3. **Sending 25 NZBs to NZBGet...**: it sends one fleet request, waits for
-   NZBGet's health ranking, then deletes the temp folder. Collection stops
+3. **Sending 25 NZBs to RustyGet...**: it sends one fleet request, waits for
+   the server's health ranking, then deletes the temp folder. With NZBGet
+   chosen the line reads **Sending 25 NZBs to NZBGet...** and the NZBs go one
+   call at a time. Collection stops
    once 50 unique members (or your lower configured limit) are ready.
 4. **Copy 1 of 12 - downloading 43%**: the download progress for NZBGet's
    chosen copy. See [What the dialog shows while downloading](#what-the-dialog-shows-while-downloading).

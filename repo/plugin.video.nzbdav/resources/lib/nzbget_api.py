@@ -6,6 +6,11 @@
 Mirrors nzbdav_api conventions: settings-getter injectable for tests,
 ``(value, error)`` tuple returns, redacted logging. RPC endpoint is
 ``<nzbget_url>/jsonrpc`` with HTTP Basic auth.
+
+Serves both download backends (``playback_backend``). Everything here is the
+upstream NZBGet API except ``append_fleet`` (RustyGet's ``appendfleet``) and
+the indexer tag written into an NZB (``nzb_indexer_meta.inject``); the stock
+NZBGet backend uses neither.
 """
 
 import base64
@@ -126,8 +131,23 @@ def is_unknown_method(error):
     )
 
 
+def supports_appendfleet(settings_getter=None):
+    """Whether the server knows RustyGet's ``appendfleet``; False only when it says no.
+
+    A call with no NZBs queues nothing: RustyGet answers that it received no
+    copies (or refuses the parameters), a stock NZBGet answers that the method
+    does not exist. Any other failure counts as supported, so a network error
+    never reports a RustyGet server as something else.
+    """
+    _result, error = _rpc_call("appendfleet", ["", "", 0, 1], settings_getter)
+    return not is_unknown_method(error)
+
+
 def append_fleet(members, dupe_key, settings_getter=None):
-    """Submit 1..50 ordered, deduplicated manifests for server health ranking."""
+    """Submit 1..50 ordered, deduplicated manifests for server health ranking.
+
+    RustyGet only: a stock NZBGet has no ``appendfleet``.
+    """
     if not 1 <= len(members) <= 50:
         return None, "appendfleet requires 1 to 50 members"
     category = _get_settings(settings_getter)[3]
@@ -228,6 +248,7 @@ def _append_params(  # pylint: disable=too-many-arguments
     dupe_score=0,
     dupe_mode="SCORE",
     indexer="",
+    tag_nzb=True,
 ):
     """Build NZBGet's modern 11-arg ``append`` params list.
 
@@ -246,7 +267,12 @@ def _append_params(  # pylint: disable=too-many-arguments
     it is known the server is told twice: PPParameters carries one
     ``["Indexer", name]`` pair, and the NZB's ``<head>`` gets a
     ``<meta type="indexer">`` tag (``nzb_indexer_meta``). Unknown, PPParameters
-    is ``[]`` and the NZB is sent as fetched.
+    is ``[]`` and the NZB is sent as fetched. ``tag_nzb=False`` (the stock
+    NZBGet backend) leaves the NZB as fetched either way: the tag is something
+    only RustyGet reads, while a post-processing parameter is part of the
+    upstream API (a script sees it as ``NZBPR_Indexer``). A server older than
+    AutoCategory (NZBGet 21, nzbget-ng) stops reading at that argument and
+    queues the NZB without the parameter.
 
     ``dupe_key``/``dupe_score``/``dupe_mode`` implement NZBGet Smart Duplicates
     (#372, per nzbget.com/documentation/rss/#duplicates). Defaults ``""``/``0``/
@@ -256,7 +282,8 @@ def _append_params(  # pylint: disable=too-many-arguments
     history as backups, failing over on an unrepairable download.
     """
     indexer = nzb_indexer_meta.clean_name(indexer)
-    nzb_bytes = nzb_indexer_meta.inject(nzb_bytes, indexer)
+    if tag_nzb:
+        nzb_bytes = nzb_indexer_meta.inject(nzb_bytes, indexer)
     content_b64 = base64.b64encode(nzb_bytes).decode("ascii")
     filename = "{}.nzb".format(nzb_name or "submission")
     return [
@@ -292,8 +319,15 @@ def append_nzb(
     ``nzb_bytes`` skips the fetch when the caller already holds the body.
     ``indexer`` names the indexer that supplied the NZB (see
     ``_append_params``); leave it empty when that is not known.
+
+    This is the upstream ``append`` call, one NZB per call. It is the only way
+    the stock NZBGet backend submits, and it sends that server the NZB exactly
+    as fetched.
     """
+    from resources.lib.playback_backend import is_stock_nzbget
+
     _base_url, _user, _password, category = _get_settings(settings_getter)
+    stock = is_stock_nzbget(settings_getter)
     try:
         if nzb_bytes is None:
             nzb_bytes = _fetch_nzb_bytes(nzb_url)
@@ -306,7 +340,14 @@ def append_nzb(
         )
         return None, _redact_text(str(exc))
     params = _append_params(
-        nzb_name, nzb_bytes, category, dupe_key, dupe_score, dupe_mode, indexer
+        nzb_name,
+        nzb_bytes,
+        category,
+        dupe_key,
+        dupe_score,
+        dupe_mode,
+        indexer,
+        tag_nzb=not stock,
     )
     result, error = _rpc_call("append", params, settings_getter=settings_getter)
     if error is not None:

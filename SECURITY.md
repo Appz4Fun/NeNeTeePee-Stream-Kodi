@@ -19,10 +19,10 @@ The maintainer responds within 72 hours and works to release a fix promptly.
 
 ## Scope
 
-This addon runs locally on your Kodi device and communicates only with services you configure: your search provider (NZBHydra2, Prowlarr, or direct Newznab indexers) and your backend (nzbdav, InfiniDysk, or NZBGet). Security concerns include:
+This addon runs locally on your Kodi device and communicates only with services you configure: your search provider (NZBHydra2, Prowlarr, or direct Newznab indexers) and your backend (nzbdav, InfiniDysk, RustyGet, or NZBGet). Security concerns include:
 
 - API key handling and storage
-- WebDAV, NZBGet, and SMB (Windows/Samba file sharing) credential management
+- WebDAV, RustyGet or NZBGet, and SMB (Windows/Samba file sharing) credential management
 - URL construction and validation
 - XML parsing of search-provider and WebDAV responses (see `resources/lib/xml_safety.py`)
 

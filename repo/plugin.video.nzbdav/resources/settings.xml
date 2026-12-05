@@ -9,7 +9,8 @@
 					<default>0</default>
 					<constraints><options>
 						<option label="30601">0</option>
-						<option label="30208">1</option>
+						<option label="30801">1</option>
+						<option label="30208">3</option>
 						<option label="30602">2</option>
 					</options></constraints>
 					<control type="list" format="string"><heading>30600</heading></control>
@@ -134,7 +135,12 @@
 						<heading>30211</heading>
 					</control>
 					<dependencies>
-						<dependency type="visible" setting="playback_backend">1</dependency>
+						<dependency type="visible">
+							<or>
+								<condition setting="playback_backend">1</condition>
+								<condition setting="playback_backend">3</condition>
+							</or>
+						</dependency>
 					</dependencies>
 				</setting>
 				<setting id="nzbget_username" type="string" label="30212" help="30251">
@@ -147,7 +153,12 @@
 						<heading>30212</heading>
 					</control>
 					<dependencies>
-						<dependency type="visible" setting="playback_backend">1</dependency>
+						<dependency type="visible">
+							<or>
+								<condition setting="playback_backend">1</condition>
+								<condition setting="playback_backend">3</condition>
+							</or>
+						</dependency>
 					</dependencies>
 				</setting>
 				<setting id="nzbget_password" type="string" label="30213" help="30252">
@@ -161,7 +172,12 @@
 						<hidden>true</hidden>
 					</control>
 					<dependencies>
-						<dependency type="visible" setting="playback_backend">1</dependency>
+						<dependency type="visible">
+							<or>
+								<condition setting="playback_backend">1</condition>
+								<condition setting="playback_backend">3</condition>
+							</or>
+						</dependency>
 					</dependencies>
 				</setting>
 				<setting id="nzbget_category" type="string" label="30214" help="30253">
@@ -174,7 +190,12 @@
 						<heading>30214</heading>
 					</control>
 					<dependencies>
-						<dependency type="visible" setting="playback_backend">1</dependency>
+						<dependency type="visible">
+							<or>
+								<condition setting="playback_backend">1</condition>
+								<condition setting="playback_backend">3</condition>
+							</or>
+						</dependency>
 					</dependencies>
 				</setting>
 				<setting id="action_test_nzbget" type="action" label="30215" help="30254">
@@ -184,7 +205,12 @@
 						<close>true</close>
 					</control>
 					<dependencies>
-						<dependency type="visible" setting="playback_backend">1</dependency>
+						<dependency type="visible">
+							<or>
+								<condition setting="playback_backend">1</condition>
+								<condition setting="playback_backend">3</condition>
+							</or>
+						</dependency>
 					</dependencies>
 				</setting>
 				<setting id="nzbget_smb_root" type="string" label="30216" help="30255">
@@ -197,7 +223,12 @@
 						<heading>30216</heading>
 					</control>
 					<dependencies>
-						<dependency type="visible" setting="playback_backend">1</dependency>
+						<dependency type="visible">
+							<or>
+								<condition setting="playback_backend">1</condition>
+								<condition setting="playback_backend">3</condition>
+							</or>
+						</dependency>
 					</dependencies>
 				</setting>
 				<setting id="action_test_nzbget_smb" type="action" label="30217" help="30256">
@@ -207,7 +238,12 @@
 						<close>true</close>
 					</control>
 					<dependencies>
-						<dependency type="visible" setting="playback_backend">1</dependency>
+						<dependency type="visible">
+							<or>
+								<condition setting="playback_backend">1</condition>
+								<condition setting="playback_backend">3</condition>
+							</or>
+						</dependency>
 					</dependencies>
 				</setting>
 				<setting id="nzbget_max_backups" type="integer" label="30613" help="30614">
@@ -217,7 +253,12 @@
 						<heading>30613</heading>
 					</control>
 					<dependencies>
-						<dependency type="visible" setting="playback_backend">1</dependency>
+						<dependency type="visible">
+							<or>
+								<condition setting="playback_backend">1</condition>
+								<condition setting="playback_backend">3</condition>
+							</or>
+						</dependency>
 					</dependencies>
 				</setting>
 				<setting id="nzbget_backup_switch_migrated" type="boolean">

@@ -1,6 +1,6 @@
 # NeNeTeePee-Stream-Kodi
 
-Play Usenet movies and TV episodes in Kodi through TMDBHelper. Choose nzbdav / InfiniDysk, NZBGet, or StreamNZB as your playback backend.
+Play Usenet movies and TV episodes in Kodi through TMDBHelper. Choose nzbdav / InfiniDysk, RustyGet, NZBGet, or StreamNZB as your playback backend.
 
 The add-on provides no media or indexers. You need your own backend service and Usenet access.
 
@@ -8,7 +8,7 @@ The add-on provides no media or indexers. You need your own backend service and 
 
 1. [Install the add-on](getting-started/installation.md).
 2. [Connect a backend service](backends/index.md).
-3. [Configure search providers](features/search-and-indexers.md) if you use nzbdav / InfiniDysk or NZBGet.
+3. [Configure search providers](features/search-and-indexers.md) if you use nzbdav / InfiniDysk, RustyGet or NZBGet.
 4. [Install the TMDBHelper player](getting-started/tmdbhelper.md).
 5. [Play your first title](getting-started/first-playback.md).
 
@@ -19,7 +19,7 @@ This site describes the current source. Released builds can have fewer features.
 | Backend | How it plays | Connection guide |
 | --- | --- | --- |
 | nzbdav / InfiniDysk | Streams video over WebDAV through the add-on proxy. | [Connect nzbdav or InfiniDysk](backends/nzbdav.md) |
-| NZBGet | Downloads and processes the release, then plays the completed file. | [Connect NZBGet](backends/nzbget.md) |
+| RustyGet or NZBGet | Downloads and processes the release, then plays the completed file. | [Connect RustyGet or NZBGet](backends/nzbget.md) |
 | StreamNZB | Searches on the server and gives Kodi a direct HTTP stream. | [Connect StreamNZB](backends/streamnzb.md) |
 
 The add-on uses a shared release picker with parsed filenames, quality metadata, filters, and sorting. Recovery differs by backend. Configure the settings that apply to your selected backend.

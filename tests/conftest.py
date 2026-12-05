@@ -19,6 +19,20 @@ install_kodi_mocks()
 
 
 @pytest.fixture(autouse=True)
+def _forget_download_server_name():
+    """Drop the download server's remembered name (``i18n._SERVER_NAME``).
+
+    ``i18n.string`` keeps the chosen server's name for a few seconds; a test
+    that chose RustyGet must not rename the next test's NZBGet strings.
+    """
+    from resources.lib import i18n
+
+    i18n._SERVER_NAME.update(name=None, at=0.0)
+    yield
+    i18n._SERVER_NAME.update(name=None, at=0.0)
+
+
+@pytest.fixture(autouse=True)
 def _reap_readahead_threads():
     """Stop any read-ahead prefetch daemon a test left running.
 

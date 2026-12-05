@@ -312,6 +312,57 @@ def test_unknown_method_fallback_appends_name_each_indexer(bulk_env):
     _discard_parked_pick(ctx)
 
 
+def test_stock_nzbget_never_calls_appendfleet(bulk_env):
+    """The NZBGet backend sends one upstream append per NZB, pick first."""
+    from resources.lib.nzbget_fleet_run import submit_fleet
+
+    ctx, fleet, append, fetch = bulk_env
+    ctx.stock_nzbget = True
+    ctx.dupe["pick"] = {"indexer": "NZBgeek"}
+    ctx.dupe["backups"] = [{"link": "backup", "title": "T", "indexer": "NZB Finder"}]
+    with patch(
+        "resources.lib.nzbget_resolver._dupe_check_disabled", return_value=False
+    ), patch("resources.lib.nzbget_resolver._warn_if_healthcheck_pauses"), patch(
+        "resources.lib.nzbget_resolver._copy_vetoed_after_append", return_value=False
+    ):
+        assert submit_fleet(ctx, "pick", "T", "k") == (42, None)
+    fleet.assert_not_called()
+    assert ctx.bulk_fleet is False
+    assert [call.args[0] for call in append.call_args_list] == ["pick", "backup"]
+    # NZBGet's own duplicate handling picks by score: the pick outranks.
+    assert [call.kwargs["dupe_key"] for call in append.call_args_list] == ["k", "k"]
+    assert (
+        append.call_args_list[0].kwargs["dupe_score"]
+        > append.call_args_list[1].kwargs["dupe_score"]
+    )
+    # A stock server names the job after the file: no copy label.
+    assert [call.args[1] for call in append.call_args_list] == ["T", "T"]
+    assert fetch.call_count == 1  # each NZB downloaded once, sent from the spool
+    from resources.lib.nzbget_resolver import _discard_parked_pick
+
+    _discard_parked_pick(ctx)
+
+
+def test_stock_nzbget_still_plays_a_copy_it_already_has(bulk_env):
+    """Reuse of a finished download needs no RustyGet call either."""
+    from resources.lib.nzbget_fleet_run import submit_fleet
+
+    ctx, fleet, append, _fetch = bulk_env
+    ctx.stock_nzbget = True
+    done = {
+        "NZBID": 9,
+        "Name": "T",
+        "Status": "SUCCESS/ALL",
+        "DupeKey": "k",
+        "DestDir": "/downloads/T",
+    }
+    with patch.object(nzbget_api, "history_rows", return_value=[done]):
+        assert submit_fleet(ctx, "pick", "T", "k") == (None, None)
+    assert ctx.bulk_completed_url == "smb://host/done/movie.mkv"
+    fleet.assert_not_called()
+    append.assert_not_called()
+
+
 @pytest.mark.parametrize("state", ["SUCCESS/ALL", "DOWNLOADING"])
 def test_existing_release_is_reused_without_grabs_or_submissions(bulk_env, state):
     from resources.lib.nzbget_fleet_run import submit_fleet

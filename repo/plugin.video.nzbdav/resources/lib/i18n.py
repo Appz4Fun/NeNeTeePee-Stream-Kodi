@@ -1,7 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 nzbdav contributors
 
-"""Localization helpers for Kodi-visible strings."""
+"""Localization helpers for Kodi-visible strings.
+
+The two download backends, RustyGet and stock NZBGet, share one flow and one
+set of strings, written for NZBGet. ``string`` shows them with the name of the
+server the user chose (``playback_backend.server_name``), so a RustyGet user
+reads "Sending 4 NZBs to RustyGet...".
+"""
+
+import time
 
 import xbmcaddon
 
@@ -120,11 +128,11 @@ _FALLBACK_STRINGS = {
     30208: "NZBGet",
     30209: "NZBGet Backend",
     30210: "Use NZBGet instead of nzbdav for playback",
-    30211: "NZBGet URL",
-    30212: "NZBGet Username",
-    30213: "NZBGet Password",
-    30214: "NZBGet Category",
-    30215: "Test NZBGet Connection",
+    30211: "Server URL",
+    30212: "Server username",
+    30213: "Server password",
+    30214: "Category",
+    30215: "Test server connection",
     30216: "Completed Folder (SMB or Local Path)",
     30217: "Test Completed Folder",
     30218: "Submitting NZB to NZBGet...",
@@ -248,6 +256,12 @@ _FALLBACK_STRINGS = {
     30798: "Cancel",
     30799: "Search cache dropped for this title",
     30800: "Could not drop the search cache for this title",
+    30801: "RustyGet",
+    30802: (
+        "Connected, but this server is not RustyGet. Downloads still work, "
+        "sent one NZB at a time. To match the server, set Playback backend "
+        "to NZBGet."
+    ),
     30696: "not downloading 1 duplicate",
     30697: "not downloading {} duplicates",
     30700: "{} copies ({} listings on {} indexers)",
@@ -320,6 +334,37 @@ _FALLBACK_STRINGS = {
 }
 
 
+# The chosen download server's name, re-read from the saved settings at most
+# this often: the download dialog asks for a string several times a second.
+_SERVER_NAME_TTL = 5.0
+_SERVER_NAME = {"name": None, "at": 0.0}
+
+
+def _server_text(text):
+    """``text`` with the chosen download server's name in place of ``NZBGet``.
+
+    Left as written: the bare name ``NZBGet`` (the stock backend's own label)
+    and any sentence that names RustyGet itself, because it is telling the two
+    servers apart ("this server is not RustyGet ... set Playback backend to
+    NZBGet").
+    """
+    if "NZBGet" not in text or text == "NZBGet" or "RustyGet" in text:
+        return text
+    now = time.monotonic()
+    name = _SERVER_NAME["name"]
+    if name is None or now - _SERVER_NAME["at"] > _SERVER_NAME_TTL:
+        try:
+            from resources.lib.playback_backend import server_name
+
+            name = server_name()
+        except Exception:  # pylint: disable=broad-except
+            name = "NZBGet"
+        if not isinstance(name, str) or not name:
+            name = "NZBGet"
+        _SERVER_NAME.update(name=name, at=now)
+    return text if name == "NZBGet" else text.replace("NZBGet", name)
+
+
 def addon():
     """Return the active addon instance, or None if Kodi isn't fully up yet.
 
@@ -356,10 +401,10 @@ def string(msg_id):
     if a is not None:
         value = a.getLocalizedString(msg_id)
         if isinstance(value, str) and value:
-            return value
+            return _server_text(value)
     fallback = _FALLBACK_STRINGS.get(msg_id, "")
     if fallback:
-        return fallback
+        return _server_text(fallback)
     try:
         import xbmc
 

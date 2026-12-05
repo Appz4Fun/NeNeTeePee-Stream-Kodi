@@ -574,6 +574,20 @@ def episode_summary(episodes):
     return ", ".join(str(value) for value in values)
 
 
+def _server_name():
+    """RustyGet or NZBGet: the download server the user chose.
+
+    A pack record keeps ``backend == "nzbget"`` for either one. Both keep the
+    same history, so a pack downloaded before a switch still plays after it.
+    """
+    try:
+        from resources.lib.playback_backend import server_name
+
+        return server_name()
+    except Exception:  # pylint: disable=broad-except
+        return "NZBGet"
+
+
 def picker_result(record, label):
     """Build the internal picker row for a previously downloaded pack."""
     backend = record.get("backend") if isinstance(record, dict) else ""
@@ -583,7 +597,7 @@ def picker_result(record, label):
         "link": "",
         "size": "",
         "age": "",
-        "indexer": "NZBGet" if backend == "nzbget" else "nzbdav",
+        "indexer": _server_name() if backend == "nzbget" else "nzbdav",
         "_display_title": label,
         "_available": True,
         "_season_pack": dict(record),

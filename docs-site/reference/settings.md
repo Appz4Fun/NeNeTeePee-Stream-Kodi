@@ -26,7 +26,7 @@ See the [illustrated settings guide](../settings/index.md) for real Kodi screens
 
 | Setting | Default | Purpose |
 |---------|---------|---------|
-| **Playback backend** | nzbdav / InfiniDysk | Select nzbdav / InfiniDysk, NZBGet, or StreamNZB. Existing NZBGet selections migrate automatically. |
+| **Playback backend** | nzbdav / InfiniDysk | Select nzbdav / InfiniDysk, RustyGet, NZBGet, or StreamNZB. A choice saved as NZBGet before the two were split is RustyGet. |
 | **StreamNZB server/base URL** | Empty | HTTP/HTTPS server reachable from Kodi. Visible with StreamNZB selected. |
 | **StreamNZB stream token** | Empty | Masked stream token; never dashboard administrator credentials. Visible with StreamNZB selected. |
 
@@ -55,12 +55,14 @@ selected backend's fields. There are no separate Connection or NZBGet tabs.
 **Action:** *Test WebDAV Connection* verifies WebDAV reachability and
 credentials.
 
-### NZBGet
+### RustyGet and NZBGet
 
-An alternative backend to nzbdav. When you select it, NeNeTeePee-Stream-Kodi downloads through NZBGet
-and plays from an SMB share or a local/mounted path. See [NZBGet backend](../features/nzbget-backend.md).
+Alternative backends to nzbdav. When you select one, NeNeTeePee-Stream-Kodi downloads through that server
+and plays from an SMB share or a local/mounted path. See [RustyGet and NZBGet backends](../features/nzbget-backend.md).
 The URL, username, password, category, and completed-folder fields appear on
-**Playback backend** when you select **NZBGet**.
+**Playback backend** when you select **RustyGet** or **NZBGet**, and both choices share them.
+**RustyGet** sends every copy of a release in one `appendfleet` call. **NZBGet** uses only the
+upstream JSON-RPC API, one `append` call per NZB. See [Connect RustyGet or NZBGet](../backends/nzbget.md).
 
 !!! info "Beta feature"
     Added in 2.0.0-beta.1, available on the
@@ -68,19 +70,19 @@ The URL, username, password, category, and completed-folder fields appear on
 
 | Setting | id | Default | Description |
 |---------|----|---------|-------------|
-| Playback backend | `playback_backend` | `0` (nzbdav) | Select `1` for NZBGet or `2` for StreamNZB. Old `nzbget_enabled` choices migrate on first invocation. |
-| NZBGet URL | `nzbget_url` | `http://localhost:6789` | NZBGet control address. |
-| NZBGet Username | `nzbget_username` | `nzbget` | NZBGet control username. |
-| NZBGet Password | `nzbget_password` | *(empty)* | NZBGet control password. Stored hidden. |
-| NZBGet Category | `nzbget_category` | *(empty)* | Category to submit under; also used to locate the completed file. |
-| Completed Folder (SMB or Local Path) | `nzbget_smb_root` | *(empty)* | `smb://` URL or local/mounted path of NZBGet's completed-downloads base. An [NFS hard mount](../features/nzbget-backend.md#recommended-mount-the-completed-folder-over-nfs) is recommended. |
-| Maximum duplicate backups | `nzbget_max_backups` | `-1` | Same-release NZBs to send to NZBGet as duplicate backups. This is the only NZBGet backup control; **Enable fallback streams** does not affect it. `-1` fills the fleet (up to 50 total members with `appendfleet`), `0` sends no backups, and a positive number limits backups. Each backup costs one indexer download. |
+| Playback backend | `playback_backend` | `0` (nzbdav) | Select `1` for RustyGet, `3` for NZBGet or `2` for StreamNZB. `1` was labelled NZBGet before the two were split, so a saved choice stays RustyGet. Old `nzbget_enabled` choices migrate to `1` on first invocation. |
+| Server URL | `nzbget_url` | `http://localhost:6789` | Control address of the RustyGet or NZBGet server. |
+| Server username | `nzbget_username` | `nzbget` | The server's control username. |
+| Server password | `nzbget_password` | *(empty)* | The server's control password. Stored hidden. |
+| Category | `nzbget_category` | *(empty)* | Category to submit under; also used to locate the completed file. |
+| Completed Folder (SMB or Local Path) | `nzbget_smb_root` | *(empty)* | `smb://` URL or local/mounted path of the server's completed-downloads base. An [NFS hard mount](../features/nzbget-backend.md#recommended-mount-the-completed-folder-over-nfs) is recommended. |
+| Maximum duplicate backups | `nzbget_max_backups` | `-1` | Same-release NZBs to send to the server as duplicate backups. This is the only backup control for RustyGet and NZBGet; **Enable fallback streams** does not affect it. `-1` sends every copy found (up to 50 total members), `0` sends no backups, and a positive number limits backups. Each backup costs one indexer download. |
 
-**Actions:** *Test NZBGet Connection*, *Test Completed Folder*.
+**Actions:** *Test server connection*, *Test Completed Folder*.
 
 ### Playback backend options
 
-The following groups appear on **Playback backend**, after the selected backend's connection fields. Kodi shows them as one list without group headings. Stream resilience is visible for nzbdav / InfiniDysk and NZBGet. Every other group in this section is visible only for nzbdav / InfiniDysk, the only backend that plays through the add-on's stream proxy. The diagnostic `/direct_play` route also uses the Proxy and Pass-through validation values on any backend; select nzbdav / InfiniDysk to change them.
+The following groups appear on **Playback backend**, after the selected backend's connection fields. Kodi shows them as one list without group headings. Stream resilience is visible for nzbdav / InfiniDysk, RustyGet and NZBGet. Every other group in this section is visible only for nzbdav / InfiniDysk, the only backend that plays through the add-on's stream proxy. The diagnostic `/direct_play` route also uses the Proxy and Pass-through validation values on any backend; select nzbdav / InfiniDysk to change them.
 
 #### Submit and queue
 
@@ -93,7 +95,7 @@ Visible only with nzbdav / InfiniDysk selected.
 
 #### Stream resilience
 
-These drive the background playback monitor. They are visible for nzbdav / InfiniDysk and NZBGet, and hidden for StreamNZB, which the monitor does not watch.
+These drive the background playback monitor. They are visible for nzbdav / InfiniDysk, RustyGet and NZBGet, and hidden for StreamNZB, which the monitor does not watch.
 
 | Setting | ID | Default | Description |
 |---------|----|---------|-------------|
@@ -107,7 +109,7 @@ See [Fallback streams](../features/fallback-streams.md).
 
 | Setting | ID | Default | Description |
 |---------|----|---------|-------------|
-| Enable fallback streams | `fallback_streams_enabled` | `true` | Enable nzbdav / InfiniDysk proxy fallback. Does not control NZBGet duplicate backups; use `nzbget_max_backups`. |
+| Enable fallback streams | `fallback_streams_enabled` | `true` | Enable nzbdav / InfiniDysk proxy fallback. Does not control RustyGet or NZBGet duplicate backups; use `nzbget_max_backups`. |
 | Maximum standby fallback streams | `fallback_streams_max` | `5` | Clamps the standby limit to 0–5. |
 | Seconds into playback before submitting fallback backups | `fallback_submit_delay` | `120` | Delay before backups are submitted. `0` submits immediately. |
 

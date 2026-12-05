@@ -17,11 +17,12 @@ pick a release, and NeNeTeePee-Stream-Kodi streams it through
 [nzbdav](https://github.com/nzbdav-dev/nzbdav) or
 [InfiniDysk](https://github.com/infinidysk/infinidysk), with a progress bar,
 seeking, and automatic recovery when a source goes bad. No manual NZB handling
-required. An optional download-first NZBGet backend is also available.
+required. Optional download-first backends for
+[RustyGet](https://github.com/Appz4Fun/RustyGet) and NZBGet are also available.
 
 > **This add-on provides software, not content.** You bring your own indexers
-> (NZBHydra2, Prowlarr, or direct Newznab), your own nzbdav, InfiniDysk, or
-> NZBGet server, and your own Usenet provider.
+> (NZBHydra2, Prowlarr, or direct Newznab), your own nzbdav, InfiniDysk,
+> RustyGet or NZBGet server, and your own Usenet provider.
 
 In Beta 2.0.0-beta.3 and later, StreamNZB is also available in the **Playback backend** dropdown. Enter its
 reachable server URL and stream token, and use the existing TMDBHelper player.
@@ -65,8 +66,8 @@ flowchart LR
 nzbdav (or InfiniDysk) handles both fetching and serving over WebDAV, so you
 don't need a separate download client. A background stream proxy adds seeking,
 on-the-fly remuxing, and mid-playback source switching. With the optional
-NZBGet backend, NZBGet downloads the whole file first and Kodi plays it from an
-SMB share or a local/mounted folder.
+RustyGet or NZBGet backend, the server downloads the whole file first and Kodi
+plays it from an SMB share or a local/mounted folder.
 
 ## Requirements
 
@@ -74,7 +75,7 @@ SMB share or a local/mounted folder.
 |-----------|-------------|
 | **Kodi 21 (Omega)** | Or later |
 | **InfiniDysk** *(recommended)* or **nzbdav** | Running and reachable (submission API + WebDAV). InfiniDysk is the maintained nzbdav fork and uses the same settings |
-| **NZBGet** *(optional, instead of nzbdav)* | JSON-RPC API plus a completed folder Kodi can read |
+| **RustyGet** or **NZBGet** *(optional, instead of nzbdav)* | JSON-RPC API plus a completed folder Kodi can read |
 | **NZBHydra2**, **Prowlarr**, *or* **direct Newznab indexers** | At least one search provider |
 | **TMDBHelper** | To browse titles and trigger playback |
 | **ffmpeg** *(recommended)* | Enables the optional remux tiers; without it the proxy uses pass-through |
@@ -129,8 +130,9 @@ Full steps: [Install the add-on](https://appz4fun.github.io/NeNeTeePee-Stream-Ko
 
 1. Open **My add-ons → Video add-ons → NeNeTeePee-Stream-Kodi → Configure** and enter your
    **nzbdav** URL + API key and **WebDAV** credentials (InfiniDysk uses the same
-   fields). Use the **Test** actions. To use NZBGet instead, fill in the
-   **Playback backend** tab after selecting **NZBGet** in the dropdown.
+   fields). Use the **Test** actions. To use RustyGet or NZBGet instead, fill in the
+   **Playback backend** tab after selecting **RustyGet** or **NZBGet** in the
+   dropdown.
 2. Enable a search provider and test it. [NZBHydra2](https://github.com/theotherp/nzbhydra2)
    is recommended over entering each indexer's API on the Indexers tab: it's
    easier to manage and highly configurable, and results still show which
@@ -177,12 +179,13 @@ Full walkthrough:
   remux and fMP4 HLS tiers for large or Dolby Vision files.
 - **Self-healing fallback streams** that switch to a verified (same length, matching sampled fingerprints)
   alternate release mid-playback without stopping or rewinding.
-- **Optional NZBGet backend** *(beta)* as an alternative to nzbdav, playing
+- **Optional RustyGet and NZBGet backends** *(beta)* as an alternative to nzbdav, playing
   from an SMB share or a local/mounted folder, with
   [Smart Duplicates failover](https://appz4fun.github.io/NeNeTeePee-Stream-Kodi/features/nzbget-backend/#smart-duplicates-failover)
-  to a same-release backup when a download turns out unrepairable. Servers with
-  `appendfleet` receive one deduplicated fleet of up to 50 NZBs and choose by
-  health; older servers fall back to individual submissions.
+  to a same-release backup when a download turns out unrepairable. RustyGet
+  receives one deduplicated fleet of up to 50 NZBs and chooses by health; the
+  NZBGet choice uses only the stock NZBGet API, one NZB per request
+  ([how the two differ](https://appz4fun.github.io/NeNeTeePee-Stream-Kodi/backends/nzbget/)).
 
 Each feature is documented in full under
 [Features](https://appz4fun.github.io/NeNeTeePee-Stream-Kodi/features/).

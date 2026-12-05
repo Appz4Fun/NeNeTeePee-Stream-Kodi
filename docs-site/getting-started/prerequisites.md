@@ -44,21 +44,22 @@ You need only one of these to start. For details on how each behaves, see
 | **ffmpeg** on the Kodi device | Enables the optional remux and HLS compatibility tiers for large or awkward files. NeNeTeePee-Stream-Kodi works without it; the proxy falls back to direct pass-through. |
 | **TMDB API key** | Lets NeNeTeePee-Stream-Kodi turn TMDBHelper's TMDB ids into the IMDb (movie) or TVDB (TV) ids that indexers search by, for more accurate results. It's a TMDB key; NeNeTeePee-Stream-Kodi doesn't need a TVDB key. Without it, searches use whatever ids TMDBHelper supplies, or the title. See [Configure connections](configuration.md#improve-search-accuracy-optional). |
 
-## Optional: NZBGet instead of nzbdav
+## Optional: RustyGet or NZBGet instead of nzbdav
 
 !!! info "Beta feature"
     Added in 2.0.0-beta.1, available on the [Beta channel](beta-channel.md).
 
-NeNeTeePee-Stream-Kodi can use **NZBGet** as the download and playback backend instead of
-nzbdav. In this mode NeNeTeePee-Stream-Kodi submits to NZBGet, waits for it to finish
-downloading and post-processing, and plays the finished file from NZBGet's
+NeNeTeePee-Stream-Kodi can use [**RustyGet**](https://github.com/Appz4Fun/RustyGet) or **NZBGet** as the download and playback backend instead of
+nzbdav. In this mode NeNeTeePee-Stream-Kodi submits to the server, waits for it to finish
+downloading and post-processing, and plays the finished file from the server's
 completed-downloads folder. Kodi must be able to read that folder, either as an
 SMB share (`smb://…`) or as a local or mounted path. An
 [NFS hard mount](../features/nzbget-backend.md#recommended-mount-the-completed-folder-over-nfs)
 works best. You still need a search provider. nzbdav's WebDAV streaming and
-live stream fallback don't apply in NZBGet mode; NZBGet's own duplicate
+live stream fallback don't apply in this mode; the server's own duplicate
 handling covers failover instead. See
-[NZBGet backend](../features/nzbget-backend.md).
+[Connect RustyGet or NZBGet](../backends/nzbget.md) for how the two differ and
+[RustyGet and NZBGet backends](../features/nzbget-backend.md) for the details.
 
 ## About dependencies
 
