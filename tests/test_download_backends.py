@@ -89,8 +89,7 @@ def _append(getter, **kwargs):
         assert nzbget_api.append_nzb(
             "http://indexer/nzb", "Release", settings_getter=getter, **kwargs
         ) == (7, None)
-    (_url, payload), _kwargs = post.call_args
-    return payload
+    return post.call_args[0][1]
 
 
 def test_stock_nzbget_gets_the_upstream_append_and_the_nzb_as_fetched():
@@ -375,7 +374,6 @@ def _fake_server(calls, known=frozenset(UPSTREAM_METHODS)):
 
 
 def _submit(backend, calls, known=frozenset(UPSTREAM_METHODS)):
-    import pathlib
     import threading
     from contextlib import ExitStack
     from types import SimpleNamespace
@@ -414,9 +412,7 @@ def _submit(backend, calls, known=frozenset(UPSTREAM_METHODS)):
             patch.object(
                 nzbget_api,
                 "download_nzb",
-                side_effect=lambda url, path, **_kw: pathlib.Path(path).write_bytes(
-                    body(url)
-                ),
+                side_effect=lambda url, path, **_kw: Path(path).write_bytes(body(url)),
             )
         )
         stack.enter_context(
@@ -438,8 +434,8 @@ def _submit(backend, calls, known=frozenset(UPSTREAM_METHODS)):
 
 def test_stock_nzbget_submit_uses_only_upstream_calls():
     calls = []
-    (nzbid, error), _ctx = _submit("3", calls)
-    assert (nzbid, error) == (41, None)
+    result = _submit("3", calls)[0]
+    assert result == (41, None)
     methods = [method for method, _params in calls]
     assert set(methods) <= UPSTREAM_METHODS
     assert "appendfleet" not in methods
