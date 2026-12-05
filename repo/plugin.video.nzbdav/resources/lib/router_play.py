@@ -425,10 +425,16 @@ def _handle_play_filter_and_select(
     completed_jobs = _router._tag_available(providers) if providers else None
 
     # Show custom results dialog
+    from resources.lib.cache import current_dropper
     from resources.lib.results_dialog import show_results_dialog
 
     selected = show_results_dialog(
-        filtered, title=title, year=year, total_count=total_count, all_results=all_rows
+        filtered,
+        title=title,
+        year=year,
+        total_count=total_count,
+        all_results=all_rows,
+        drop_cache=current_dropper(),
     )
 
     if selected:
@@ -968,10 +974,16 @@ def _handle_search_tag_and_picker(
     completed_jobs = _router._tag_available(providers) if providers else None
 
     # Show custom results dialog
+    from resources.lib.cache import current_dropper
     from resources.lib.results_dialog import show_results_dialog
 
     selected = show_results_dialog(
-        filtered, title=title, year=year, total_count=total_count, all_results=all_rows
+        filtered,
+        title=title,
+        year=year,
+        total_count=total_count,
+        all_results=all_rows,
+        drop_cache=current_dropper(),
     )
 
     if selected:

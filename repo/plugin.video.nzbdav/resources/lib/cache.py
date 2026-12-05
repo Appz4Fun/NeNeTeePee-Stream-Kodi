@@ -48,6 +48,9 @@ _READ_TIMESTAMPS = {}
 # Paths read with their parses whose pass no longer stands (something new is
 # known of a release): ``keep_parsed`` runs the pass and stores it afresh.
 _STALE_PASSES = set()
+# The cache file of the search this run made (read, or asked for and missed):
+# the one its picker lists. ``drop_current`` deletes it.
+_CURRENT = {"path": None}
 
 
 def _parser_stamp():
@@ -277,6 +280,7 @@ def get_cached(search_type, title, settings_getter=None, **kwargs):
         return None
 
     path = _cache_path(search_type, title, kwargs)
+    _CURRENT["path"] = path
     if path is None or not os.path.exists(path):
         return None
 
@@ -321,8 +325,53 @@ def set_cached(search_type, title, results, settings_getter=None, **kwargs):
     path = _cache_path(search_type, title, kwargs)
     if path is None:
         return
+    _CURRENT["path"] = path
     _write_entry(path, title, results, time.time())
     _evict_oldest()
+
+
+def drop_current():
+    """Delete the entry of the search this run made; False if it is still there.
+
+    The next open of the same title then asks the indexers again instead of
+    listing the stored answer. Only that one search is dropped: every other
+    title keeps its entry. True when the entry is gone, which includes a
+    search that was never stored (it failed in part, so nothing was kept).
+    False when the file could not be deleted, or this run made no cached
+    search at all.
+    """
+    path = _CURRENT["path"]
+    if path is None:
+        return False
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        xbmc.log(
+            "NeNeTeePee-Stream-Kodi: Could not drop the search cache entry: "
+            "{}".format(exc),
+            xbmc.LOGWARNING,
+        )
+        return False
+    else:
+        xbmc.log(
+            "NeNeTeePee-Stream-Kodi: Dropped this search's cache entry", xbmc.LOGINFO
+        )
+    _READ_TIMESTAMPS.pop(path, None)
+    _STALE_PASSES.discard(path)
+    return True
+
+
+def current_dropper():
+    """``drop_current`` when this run made a cached search, else None.
+
+    None when the cache is off or its folder is unusable: there is then no
+    entry a picker could offer to drop.
+    """
+    if _CURRENT["path"] is None:
+        return None
+    return drop_current
 
 
 def keep_parsed(search_type, title, results, settings_getter=None, **kwargs):
