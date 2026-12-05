@@ -45,10 +45,13 @@ _HEAD = re.compile(rb"<head(?=[\s>/])")
 _TAG = re.compile(rb"<(/?)([A-Za-z_:][^\s<>/\"'=]*)(?=[\s>/])(" + _QUOTED + rb")>")
 _ATTRIBUTE = re.compile(rb"""\s*([^\s=<>"'/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 _CHAR_REF = re.compile(rb"&#(?:[xX]([0-9a-fA-F]{1,6})|([0-9]{1,7}));")
-# What a meta's text is besides its words: comments, instructions, CDATA
-# marks, and spaces written as character references.
+# What a meta's text is besides its words: comments, instructions, and
+# spaces written as character references. A CDATA section is matched whole
+# (group 1 is its text, words like any other), so nothing written inside one
+# is read as a comment; each alternative runs to the end of the text when it
+# is not closed, so no byte is scanned twice.
 _NOT_TEXT = re.compile(
-    rb"<!--.*?-->|<\?.*?\?>|<!\[CDATA\[|\]\]>"
+    rb"<!--.*?(?:-->|\Z)|<\?.*?(?:\?>|\Z)|<!\[CDATA\[(.*?)(?:\]\]>|\Z)"
     rb"|&#(?:[xX]0*(?:20|9|[aA]|[dD])|0*(?:32|9|10|13));",
     re.DOTALL,
 )
@@ -255,7 +258,8 @@ def _names_indexer(lead, meta):
         return False  # <meta type="indexer"/>
     if not text_only:
         return True  # elements inside it: not ours to judge, kept as it is
-    return bool(_NOT_TEXT.sub(b"", lead[opened.end() : closed.start()]).strip())
+    text = lead[opened.end() : closed.start()]
+    return bool(_NOT_TEXT.sub(lambda part: part.group(1) or b"", text).strip())
 
 
 def _tagged(lead, markup, name):

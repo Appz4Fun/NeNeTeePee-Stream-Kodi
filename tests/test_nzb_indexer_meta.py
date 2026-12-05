@@ -620,6 +620,8 @@ def test_head_after_another_child_is_still_the_nzb_head():
         b'<meta type="indexer">&#32;&#x20;&#9;&#xA;&#13;</meta>',
         b'<meta type="indexer"> <![CDATA[ ]]> <!-- Q --> </meta>',
         b'<meta type="indexer"> <?pi Q?> </meta>',
+        b'<meta type="indexer"><!-- <![CDATA[ Q --> <?p <!-- Q ?></meta>',
+        b'<meta type="indexer"><![CDATA[ ]]><![CDATA[\n]]></meta>',
         b"""<meta type="password" note=" type='indexer'">Q</meta>""",
         b"""<meta note=' type="indexer" ' type='password'>Q</meta>""",
         b'<meta note="a=b type=" type="x" other="indexer">Q</meta>',
@@ -638,13 +640,24 @@ def test_metas_that_do_not_name_the_indexer_do_not_stop_the_tag(meta):
         b'<meta a="1" type="indexer" b="2">Q</meta>',
         b'<meta type="indexer">&#81;</meta>',
         b'<meta type="indexer"><b>Q</b></meta>',
+        b'<meta type="indexer"><![CDATA[<!-- Q -->]]></meta>',
+        b'<meta type="indexer"><![CDATA[<?Q?>]]></meta>',
+        b'<meta type="indexer"><![CDATA[&#32;]]></meta>',
+        b'<meta type="indexer"><![CDATA[<!--]]></meta>',
+        b'<meta type="indexer"><![CDATA[' + b"<!--" * 200000 + b"]]></meta>",
+        b'<meta type="indexer"><![CDATA[' + b"<?" * 400000 + b"]]></meta>",
+        b'<meta type="indexer"><![CDATA[' + b"<![CDATA[" * 100000 + b"]]></meta>",
         b"""<meta note=" type='password'" type = 'Indexer'>Q</meta>""",
         b'<meta type="&#105;ndexe&#x72;">Q</meta>',
     ],
 )
 def test_metas_that_name_the_indexer_are_kept(meta):
+    import time
+
     body = _plain(b"<head>" + meta + b"</head>")
+    started = time.monotonic()
     assert nzb_indexer_meta.inject(body, "NZBgeek") is body
+    assert time.monotonic() - started < 5  # the long ones: one pass, not one each
 
 
 @pytest.mark.parametrize(
