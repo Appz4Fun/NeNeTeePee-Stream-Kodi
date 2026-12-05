@@ -856,6 +856,11 @@ def _fetch_cluster(cluster, fetch, stop_events):
         if isinstance(result, _Failed):
             _note_failure(head, member, result.reason)
             continue
+        if result is NOT_FETCHED:
+            # Our own limit, not the indexer's reply: nothing is noted, so
+            # the dialog does not blame an indexer that was never asked.
+            _log_fetch(member, "not asked, no room to hold another NZB in memory")
+            continue
         payload, fingerprint = _as_payload(result)
         _log_fetch(member, "ok" if fingerprint else "no usable NZB in the reply")
         if not fingerprint:
@@ -868,6 +873,19 @@ def _fetch_cluster(cluster, fetch, stop_events):
             head.pop(nzbget_progress.FETCH_FAILURE, None)
             return head, payload, fingerprint
     return head, None, None
+
+
+class _NotFetched:  # pylint: disable=too-few-public-methods
+    """A fetch that made no request. Falsy, like the None of an unusable reply."""
+
+    def __bool__(self):
+        return False
+
+
+# What a fetcher returns for a listing it did not ask the indexer for (its
+# own limit, such as no room for another in-memory body). The listing counts
+# as not delivered, but not as a failure of its indexer.
+NOT_FETCHED = _NotFetched()
 
 
 def _as_payload(result):

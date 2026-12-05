@@ -11,6 +11,7 @@ from resources.lib import nzb_fingerprint_scan as _scan
 from resources.lib.nzbget_api import history_rows as _REAL_HISTORY_ROWS
 from resources.lib.nzbget_api import queue_rows as _REAL_QUEUE_ROWS
 from resources.lib.nzbget_fleet_dedup import (
+    NOT_FETCHED,
     FleetDedup,
     NzbSpool,
     posting_fingerprint,
@@ -281,6 +282,38 @@ def test_an_unnamed_listing_that_fails_leaves_no_note():
     head, payload, _fingerprint = list(prefetched_clusters([cluster], _raise))[0]
     assert payload is None
     assert head[nzbget_progress.FETCH_FAILURE][0] == "Geek"
+
+
+def test_a_listing_that_was_never_asked_for_is_not_noted_as_failed():
+    # The fetcher's own limit (no room for another in-memory body) made no
+    # request: the copy is dropped, but no indexer is blamed for it.
+    from resources.lib import nzbget_progress
+
+    cluster = [{"link": "x", "indexer": "Geek"}, {"link": "y", "indexer": "Slug"}]
+    with patch("resources.lib.nzbget_fleet_dedup.xbmc.log") as log:
+        head, payload, _fingerprint = list(
+            prefetched_clusters([cluster], lambda url, **_kw: NOT_FETCHED)
+        )[0]
+    assert payload is None
+    assert nzbget_progress.FETCH_FAILURE not in head
+    assert sum("not asked" in call.args[0] for call in log.call_args_list) == 2
+    report = nzbget_progress.FleetReport()
+    report.dropped(head)
+    assert not report.failures
+    assert nzbget_progress.not_sent_line(report) == (
+        "Not sent: 1 could not be downloaded"
+    )
+
+
+def test_a_reply_that_is_not_an_nzb_is_noted_but_a_skip_after_it_is_not():
+    from resources.lib import nzbget_progress
+
+    cluster = [{"link": "x", "indexer": "Geek"}, {"link": "y", "indexer": "Slug"}]
+    replies = {"x": None, "y": NOT_FETCHED}
+    head, _payload, _fingerprint = list(
+        prefetched_clusters([cluster], lambda url, **_kw: replies[url])
+    )[0]
+    assert head[nzbget_progress.FETCH_FAILURE] == ("Geek", "not_nzb")
 
 
 def test_a_note_from_an_earlier_round_is_cleared_on_a_new_try():
@@ -2776,7 +2809,8 @@ def test_only_one_in_memory_backup_body_is_held_unconsumed(tmp_path):
     with patch(_FETCH, side_effect=_valid):
         first = fetch("b0")
         assert first and first[0] == _valid("b0")
-        assert fetch("b1") is None  # b0's body is still unconsumed
+        # b0's body is still unconsumed: b1 is not asked for, and says so.
+        assert fetch("b1") is NOT_FETCHED and not fetch("b1")
         fetch.release_memory()
         assert fetch("b1")[0] == _valid("b1")
     spool.close()

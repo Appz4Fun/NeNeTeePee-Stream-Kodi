@@ -20,6 +20,7 @@ import threading
 import resources.lib.nzbget_resolver as _core  # noqa: F401  pylint: disable=unused-import
 from resources.lib import nzb_indexer_meta, nzbget_progress
 from resources.lib.nzbget_fleet_dedup import (  # noqa: F401
+    NOT_FETCHED,
     PREFETCH_WINDOW,
     FleetDedup,
     NzbSpool,
@@ -206,8 +207,9 @@ def _fleet_fetcher(clusters, spool, cached_pick=None, blocked=None):
     disk (``posting_fingerprint_file``): one GET, no body in memory, capped at
     ``_FLEET_NZB_MAX_BYTES`` (its append loads it whole). Returns
     ``(path, fingerprint)``, or None for a response that isn't an NZB (its
-    file is removed). Without a spool folder
-    backups fall back to in-memory bytes, capped. The pick (a single fetch)
+    file is removed). Without a spool folder backups fall back to in-memory
+    bytes, capped; a backup skipped because one such body is still unconsumed
+    returns ``NOT_FETCHED`` (no request made). The pick (a single fetch)
     is always fetched into memory at the full ceiling, so a full temp disk
     can't fail it.
     """
@@ -233,7 +235,7 @@ def _fleet_fetcher(clusters, spool, cached_pick=None, blocked=None):
     def _in_memory(url):
         with memory_lock:
             if memory["pending"]:
-                return None
+                return NOT_FETCHED  # no request made: not the indexer's failure
             memory["pending"] += 1
         try:
             body = _core.nzbget_api.fetch_nzb_bytes(url, max_bytes=_FLEET_NZB_MAX_BYTES)
